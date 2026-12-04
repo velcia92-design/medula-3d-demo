@@ -52,6 +52,15 @@
   #secAfec select{width:100%}
   .dirs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
   .dirs button{padding:6px 9px;font-size:13px}
+  #guia{position:fixed;top:36px;left:8px;right:8px;max-width:440px;z-index:20;background:#0b1118f2;border:1px solid var(--acento);border-radius:12px;padding:10px 12px;display:none;box-shadow:0 6px 24px #000a}
+  #guia .gcab{display:flex;justify-content:space-between;color:var(--acento);font-size:13px}
+  #gTxt{margin:6px 0;font-size:15px} .gbar{height:3px;background:#2a3441;border-radius:2px;overflow:hidden} .gbar i{display:block;height:100%;width:0;background:var(--acento)}
+  .gbtn{display:flex;gap:6px;margin-top:8px} .gbtn button{padding:6px 10px;flex:1}
+  #gIni{position:fixed;right:10px;top:40px;z-index:6;background:var(--acento);color:#06201d;font-weight:700;border-color:var(--acento)}
+  body.guia #gIni{display:none} body.guia #guia{display:block}
+  .guia-res{outline:3px solid #ffd54a!important;outline-offset:2px;animation:pulso 1s infinite}
+  @keyframes pulso{50%{outline-color:transparent}}
+  @media (max-width:899px){ body.guia #ventana{top:170px} }
 </style>
 <div id="aviso">DEMO para aprender. Médula, vías y raíces son un dibujo esquemático (no es un paciente). No usar para decidir en pacientes. Por validar con un neurocirujano.</div>
 <div id="carga">Cargando columna y médula… (unos 3 MB)</div>
@@ -565,6 +574,50 @@ canvas.addEventListener('pointerup',e=>{ if(!ini||Math.hypot(e.clientX-ini.x,e.c
 function ajustar(){ renderer.setSize(innerWidth,innerHeight,false); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize',ajustar); ajustar();
 (function bucle(){ controls.update(); etiquetar(); renderer.render(scene,camera); requestAnimationFrame(bucle); })();
+
+/* ================= guía animada ================= */
+const gEl=document.createElement('div'); gEl.id='guia';
+gEl.innerHTML='<div class="gcab"><b id="gTit"></b><span id="gNum"></span></div><div id="gTxt"></div><div class="gbar"><i id="gProg"></i></div><div class="gbtn"><button id="gAnt">‹ Atrás</button><button id="gPausa">Pausa</button><button id="gSig">Sigue ›</button><button id="gSal">Salir</button></div>';
+document.body.appendChild(gEl);
+const gIni=document.createElement('button'); gIni.id='gIni'; gIni.textContent='▶ Guía animada'; document.body.appendChild(gIni);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+let gi=-1,gPlay=true,gTimer=null,gTok=0,gRes=null;
+function volar(pos,tgt,ms=1100){ const p0=camera.position.clone(),t0=controls.target.clone(),s=performance.now(); return new Promise(res=>{ (function f(){ const u=Math.min(1,(performance.now()-s)/ms),e=u*u*(3-2*u); camera.position.lerpVectors(p0,pos,e); controls.target.lerpVectors(t0,tgt,e); controls.update(); u<1?requestAnimationFrame(f):res(); })(); }); }
+const pieza=(n,tp='vertebra')=>piezas.find(p=>p.userData.m.n===n&&p.userData.m.t===tp);
+const ctr=p=>g0(p).c.clone();
+const zEsc=z=>{ const [cx,cy]=lerpArr(z); return toScene(cx,cy,z); };
+function limpiarGuia(){ setModo('explorar'); borrar(); seleccionar(null); ficha.innerHTML='<b>Toca la médula o una vértebra.</b><small>Se ilumina y te dice qué es.</small>'; for(const k of Object.keys(est)){ est[k]=(k!=='interior'); const c=$('c_'+k); if(c) c.checked=est[k]; } aplicarCapas();
+  const th=$('transH'); th.value=55; th.oninput({target:th}); if(modoV!=='lesion') setModoV('lesion'); lesion=new Set(); sindrome=null; abrirVentana(false); if(gRes){ gRes.classList.remove('guia-res'); gRes=null; } }
+function ponerAfec(tipo,nivel,tam,irA=true){ const T=TIPOS[tipo]; aTipo.value=tipo; aLong.value=T.len; aDir=T.dir||'A'; aNivel.value=Math.max(0,nivs.findIndex(n=>n.n===nivel)); aTam.value=tam; if(modoV!=='afeccion') setModoV('afeccion'); else aplicarAfeccion(irA); }
+async function animarValor(el,a,b,ms,ok,fn){ const s=performance.now(); while(ok()){ const u=Math.min(1,(performance.now()-s)/ms); el.value=a+(b-a)*u; fn(); if(u>=1) break; await sleep(60); } }
+const PASOS=[
+ {t:'Bienvenida',x:'Esta guía te muestra todo lo que puedes hacer. Dura unos 2 minutos. Puedes pausarla, ir atrás o salir cuando quieras.',d:6500,run:async ok=>{ vista('lado'); }},
+ {t:'Girar y acercar',x:'Arrastra con un dedo para girar el modelo. Pellizca con dos dedos para acercar o alejar.',d:7000,run:async ok=>{ const tgt=controls.target.clone(),off=camera.position.clone().sub(tgt),s=performance.now(); while(ok()){ const u=Math.min(1,(performance.now()-s)/5000); camera.position.copy(tgt).add(off.clone().applyAxisAngle(V3(0,1,0),u*Math.PI*2)); controls.update(); if(u>=1) break; await sleep(30); } }},
+ {t:'Tocar una vértebra',x:'Toca una vértebra: se ilumina y te dice cuál es. Aquí tocamos C5.',h:'#bExplorar',d:7000,run:async ok=>{ const c=ctr(pieza('C5')); await volar(V3(c.x+16,c.y,c.z+1),c); if(ok()) seleccionar(pieza('C5')); }},
+ {t:'Medir distancias',x:'Con “Medir distancia” tocas dos puntos y la app te da los centímetros. Aquí, de C3 a C7.',h:'#bMedir',d:8000,run:async ok=>{ const a=ctr(pieza('C3')),b=ctr(pieza('C7')),m=a.clone().add(b).multiplyScalar(.5); await volar(V3(m.x+14,m.y,m.z+1),m); if(!ok()) return; setModo('medir'); agregar(a); await sleep(1200); if(ok()) agregar(b); }},
+ {t:'Ver la médula dentro del hueso',x:'El control “Hueso transparente” te deja ver la médula dentro del canal.',h:'#transH',d:7500,run:async ok=>{ const c=zEsc(1400); await volar(V3(c.x+16,c.y,c.z+1),c,900); await animarValor($('transH'),55,92,3500,ok,()=>$('transH').oninput({target:$('transH')})); }},
+ {t:'Mostrar y ocultar capas',x:'Quita o pon vértebras, discos, médula y raíces con las casillas. Así aíslas lo que quieres explicar.',h:'#capas',d:9000,run:async ok=>{ const c=zEsc(1250); await volar(V3(c.x+30,c.y,c.z+2),c,900); for(const [k,ms] of [['discos',1400],['vertebras',1800]]){ if(!ok()) return; est[k]=false; $('c_'+k).checked=false; aplicarCapas(); await sleep(ms); est[k]=true; $('c_'+k).checked=true; aplicarCapas(); await sleep(500); } }},
+ {t:'Ver el interior de la médula',x:'“Vías internas” muestra por dentro la sustancia gris y las vías (dibujo esquemático).',h:'#c_interior',d:8000,run:async ok=>{ const c=zEsc(1400); await volar(V3(c.x,c.y,c.z+10),c,900); if(!ok()) return; est.interior=true; $('c_interior').checked=true; aplicarCapas(); const th=$('transH'); th.value=85; th.oninput({target:th}); }},
+ {t:'Corte de la médula',x:'“Corte y síndromes” abre un corte. Mueve el deslizador de nivel y ves cómo cambia la forma de la médula.',h:'#bVentana',d:9000,run:async ok=>{ abrirVentana(true); await sleep(500); await animarValor(slider,1000-sliderDeZ(1420)*0+sliderDeZ(1420),sliderDeZ(1120),5500,ok,()=>slider.oninput()); }},
+ {t:'Marcar una zona lesionada',x:'Toca una zona del corte, o elige un síndrome: la app dice qué se pierde y de qué lado.',h:'#vSind',d:9500,run:async ok=>{ abrirVentana(true); slider.value=sliderDeZ(1330); slider.oninput(); for(const k of ['hemi','central','anterior']){ if(!ok()) return; document.querySelector('[data-k='+k+']').click(); await sleep(2200); } }},
+ {t:'Simular una afección',x:'En “Simular afección” eliges una hernia, un tumor, sangre u otra, y la pones en el nivel que quieras. Mira cómo crece.',h:'#tAfec',d:9000,run:async ok=>{ abrirVentana(true); ponerAfec('disco','C5-C6',10); await animarValor(aTam,10,90,5000,ok,()=>aplicarAfeccion(false)); }},
+ {t:'Ver el 3D',x:'Con “Ver el 3D” cierras la ventana y ves la masa pisando la médula.',h:'#vCerrar',d:8000,run:async ok=>{ ponerAfec('disco','C5-C6',85); abrirVentana(true); await sleep(1800); if(ok()) abrirVentana(false); }},
+ {t:'Señalar dónde',x:'Toca cualquier disco o vértebra en el 3D y la afección se mueve ahí. Aquí pasa de C5-C6 a C6-C7.',h:'#bExplorar',d:8500,run:async ok=>{ ponerAfec('disco','C5-C6',85); await sleep(2500); if(!ok()) return; aNivel.value=nivs.findIndex(n=>n.n==='C6-C7'); aplicarAfeccion(false); }},
+ {t:'Disco comprimido',x:'Con “Disco comprimido” el disco se aplasta (sale en naranja) y las vértebras se acercan.',h:'#bAfec',d:9500,run:async ok=>{ ponerAfec('degen','C5-C6',10); abrirVentana(false); await animarValor(aTam,10,90,5000,ok,()=>aplicarAfeccion(false)); }},
+ {t:'Más afecciones',x:'Hay 8: hernia, osteofitos, tumor, hematoma, absceso, fractura, tumor dentro de la médula y disco comprimido.',d:11000,run:async ok=>{ for(const [tp,nv] of [['tumor','C4'],['hematoma','T6'],['absceso','T10'],['fractura','L1'],['intra','C6']]){ if(!ok()) return; ponerAfec(tp,nv,60); abrirVentana(false); await sleep(1900); } }},
+ {t:'Qué se hace',x:'Abajo de cada afección está qué pasa, qué déficit da y qué se hace según el Manual Merck, con su enlace. Lo marcado † no está verificado.',h:'#bVentana',d:10000,run:async ok=>{ abrirVentana(true); ponerAfec('hematoma','T6',60); await sleep(900); if(ok()) $('vDeficit').scrollIntoView({behavior:'smooth',block:'start'}); }},
+ {t:'Importante',x:'Es una demo para aprender: el dibujo es esquemático y no sirve para decidir en pacientes. El contenido aún lo debe validar un neurocirujano.',d:9000,run:async ok=>{ vista('lado'); }}
+];
+function gHL(sel){ if(gRes){ gRes.classList.remove('guia-res'); gRes=null; } if(!sel) return; let e=document.querySelector(sel); if(e&&e.tagName==='INPUT') e=e.closest('label')||e; if(e){ e.classList.add('guia-res'); gRes=e; } }
+function gIr(i){ clearTimeout(gTimer); gTok++; const tok=gTok; if(i<0) i=0; if(i>=PASOS.length){ gSalir(); return; } gi=i; const P=PASOS[i];
+  limpiarGuia(); document.body.classList.add('guia'); $('gTit').textContent=P.t; $('gNum').textContent=(i+1)+' de '+PASOS.length; $('gTxt').textContent=P.x; gHL(P.h);
+  const bar=$('gProg'); bar.style.transition='none'; bar.style.width='0'; void bar.offsetWidth; bar.style.transition='width '+P.d+'ms linear'; bar.style.width=gPlay?'100%':'0';
+  P.run(()=>tok===gTok).catch(e=>console.error(e)); if(gPlay) gTimer=setTimeout(()=>gIr(gi+1),P.d); }
+function gSalir(){ clearTimeout(gTimer); gTok++; limpiarGuia(); document.body.classList.remove('guia'); gi=-1; vista('lado'); }
+gIni.onclick=()=>{ gPlay=true; $('gPausa').textContent='Pausa'; gIr(0); };
+$('gSig').onclick=()=>gIr(gi+1); $('gAnt').onclick=()=>gIr(gi-1); $('gSal').onclick=gSalir;
+$('gPausa').onclick=()=>{ gPlay=!gPlay; $('gPausa').textContent=gPlay?'Pausa':'Seguir'; if(gPlay){ gTimer=setTimeout(()=>gIr(gi+1),2500); } else { clearTimeout(gTimer); $('gProg').style.transition='none'; } };
+
 window.__med={scene,camera,controls,piezas,medula,abrirVentana,get lesion(){return lesion}};
 }catch(e){ const c=document.getElementById('carga'); if(c) c.textContent='No se pudo cargar: '+e.message; console.error(e); }
 })();
