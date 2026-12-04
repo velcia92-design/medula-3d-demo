@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
+<meta charset="utf-8">
+<title>Médula espinal 3D</title>
+<style>
+  :root{color-scheme:dark;--bg:#0f1419;--panel:#171e26;--borde:#2a3441;--txt:#e8edf2;--suave:#9aa7b5;--acento:#4fd1c5;--rojo:#e5484d}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #lienzo{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #aviso{position:fixed;top:0;left:0;right:0;background:#3b2a12;color:#ffd9a3;padding:7px 16px;font-size:12px;text-align:center;z-index:5;border-bottom:1px solid #6b4a1c}
+  #panel{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--borde);padding:10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));z-index:5;max-height:42vh;overflow:auto}
+  .fila{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  button,select{background:#222c37;color:var(--txt);border:1px solid var(--borde);border-radius:10px;padding:8px 11px;font:inherit;cursor:pointer}
+  button.on{background:var(--acento);color:#06201d;border-color:var(--acento);font-weight:600}
+  button.rojo.on{background:var(--rojo);border-color:var(--rojo);color:#fff}
+  label{color:var(--suave);font-size:13px;display:flex;gap:6px;align-items:center}
+  input[type=range]{accent-color:var(--acento);width:130px}
+  #ficha{background:#1d2630;border:1px solid var(--borde);border-radius:10px;padding:8px 10px;min-height:46px}
+  #ficha b{color:var(--acento)} #ficha small{color:var(--suave);display:block;margin-top:2px}
+  #medida{font-size:18px;font-weight:600;color:#fff}
+  #etiqueta{position:fixed;z-index:4;pointer-events:none;background:rgba(0,0,0,.78);color:#fff;border:1px solid var(--acento);border-radius:8px;padding:2px 8px;font-size:13px;transform:translate(-50%,-130%);display:none}
+  #carga{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--bg);z-index:9;color:var(--suave)}
+  #cred{position:fixed;left:max(10px, env(safe-area-inset-left, 0px));top:36px;z-index:4;font-size:10.5px;color:var(--suave);max-width:55vw}
+  .sw{width:10px;height:10px;border-radius:50%;display:inline-block}
+  /* ventana de corte y síndromes */
+  #ventana{position:fixed;z-index:8;background:var(--panel);border:1px solid var(--borde);overflow:auto;display:none;
+    top:34px;left:0;right:0;bottom:0;padding:10px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px))}
+  #ventana.abierta{display:block}
+  @media (min-width:900px){ #ventana{left:auto;width:430px;border-radius:12px 0 0 0} body.vent #panel{right:430px} }
+  #ventana h3{margin:.2rem 0 .4rem;font-size:15px}
+  #ventana .cab{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  #svgwrap{background:#10161c;border:1px solid var(--borde);border-radius:10px;padding:6px}
+  #svgwrap svg{width:100%;height:auto;max-height:44vh;display:block}
+  .reg{cursor:pointer;stroke:#0008;stroke-width:.8} .reg:hover{filter:brightness(1.25)}
+  .les{fill:var(--rojo)!important}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chips button{padding:6px 9px;font-size:13px}
+  .caja{background:#1d2630;border:1px solid var(--borde);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13.5px}
+  .caja ul{margin:.3rem 0 .1rem 1.1rem;padding:0} .caja li{margin:.15rem 0}
+  .caja .t{color:var(--acento);font-weight:600}
+  .peq{font-size:12px;color:var(--suave)} .peq a{color:#8ab4f8}
+  .lat{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--suave)}
+  #ventana input[type=range]{width:100%}
+  .reg.fijo{cursor:default;pointer-events:none}
+  .tabs{display:flex;gap:6px;margin:4px 0 8px}
+  .tabs button{flex:1}
+  #secAfec{display:none} #secAfec label{display:block;margin:6px 0 2px;color:var(--suave);font-size:13px}
+  #secAfec select{width:100%}
+  .dirs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+  .dirs button{padding:6px 9px;font-size:13px}
+</style>
+<div id="aviso">DEMO para aprender. Médula, vías y raíces son un dibujo esquemático (no es un paciente). No usar para decidir en pacientes. Por validar con un neurocirujano.</div>
+<div id="carga">Cargando columna y médula… (unos 3 MB)</div>
+<canvas id="lienzo"></canvas>
+<div id="etiqueta"></div>
+<div id="cred">Vértebras y tronco: BodyParts3D, © The Database Center for Life Science, CC BY 4.0</div>
+
+<div id="panel">
+  <div class="fila">
+    <button id="bExplorar" class="on">Tocar y ver nombre</button>
+    <button id="bMedir">Medir distancia</button>
+    <button id="bBorrar">Borrar medida</button>
+    <button id="bVentana">Corte y síndromes</button>
+    <button id="bAfec">Simular afección</button>
+  </div>
+  <div class="fila">
+    <button data-vista="lado">Lado</button><button data-vista="frente">Frente</button><button data-vista="atras">Atrás</button><button data-vista="arriba">Mirar el corte</button>
+    <label>Ver <select id="enfoque"><option value="todo">toda la médula</option><option value="cervical">cervical</option><option value="conus">conus y cauda equina</option></select></label>
+    <label>Hueso transparente <input id="transH" type="range" min="0" max="95" value="55"></label>
+  </div>
+  <div class="fila" id="capas"></div>
+  <div id="ficha"><b>Toca la médula o una vértebra.</b><small>En “Corte y síndromes” eliges el nivel y marcas qué parte se lesiona.</small></div>
+</div>
+
+<div id="ventana">
+  <div class="cab"><h3 id="vTitulo">Corte de la médula</h3><button id="vCerrar">Ver el 3D</button></div>
+  <div class="tabs"><button id="tLesion" class="on">Marcar zona lesionada</button><button id="tAfec">Simular afección</button></div>
+  <label style="display:block">Nivel del corte: <b id="vNivel"></b><input id="vSlider" type="range" min="0" max="1000" value="500"></label>
+  <div id="svgwrap"></div>
+  <div class="peq" id="vLeyenda"></div>
+  <div id="secAfec">
+    <label>Afección <select id="aTipo"></select></label>
+    <label>Nivel (disco o vértebra) <select id="aNivel"></select></label>
+    <label>Tamaño: <b id="aGrado"></b><input id="aTam" type="range" min="5" max="100" value="55"></label>
+    <label>Extensión a lo largo de la médula: <b id="aLongTxt"></b><input id="aLong" type="range" min="6" max="80" value="14"></label>
+    <label>De dónde empuja</label>
+    <div class="dirs" id="aDirs"></div>
+    <div class="chips"><button id="aCopiar">Copiar el caso</button><button id="aQuitar">Quitar afección</button></div>
+    <div class="peq" id="aMsg"></div>
+  </div>
+  <div class="chips" id="vSind"></div>
+  <div class="lat" id="vLado">Lado de la lesión (hemisección): <button id="ladoD" class="on">derecho</button><button id="ladoI">izquierdo</button></div>
+  <div class="caja" id="vDeficit"></div>
+  <div class="peq">Fuente principal: Manual Merck, edición profesional:
+    <a href="https://www.merckmanuals.com/professional/multimedia/table/spinal-cord-syndromes" target="_blank">tabla de síndromes</a>,
+    <a href="https://www.merckmanuals.com/professional/neurologic-disorders/spinal-cord-disorders/overview-of-spinal-cord-disorders" target="_blank">generalidades</a>,
+    <a href="https://www.merckmanuals.com/professional/neurologic-disorders/spinal-cord-disorders/cauda-equina-syndrome" target="_blank">cauda equina</a>.
+    Lo marcado con † es de texto general de neuroanatomía y no lo verifiqué en esa fuente. Todo debe validarlo un neurocirujano.</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const CENTRO=[[1462,-0.6,-59.71],[1458,-0.6,-60.28],[1454,-0.6,-60.61],[1450,-0.6,-61.1],[1446,-0.6,-61.77],[1442,-0.6,-63.07],[1438,-0.6,-63.6],[1434,-0.6,-64.24],[1430,-0.6,-64.86],[1426,-0.6,-65.64],[1422,-0.6,-66.39],[1418,-0.6,-67.2],[1414,-0.6,-67.94],[1410,-0.6,-68.5],[1406,-0.6,-69.01],[1402,-0.6,-69.36],[1398,-0.6,-69.21],[1394,-0.6,-68.87],[1390,-0.6,-68.28],[1386,-0.6,-67.49],[1382,-0.6,-66.38],[1378,-0.6,-65.23],[1374,-0.6,-64.04],[1370,-0.6,-62.99],[1366,-0.6,-61.5],[1362,-0.6,-60.1],[1358,-0.6,-58.87],[1354,-0.74,-57.79],[1350,-0.74,-56.36],[1346,-0.74,-54.74],[1342,-0.74,-53.31],[1338,-0.74,-52.01],[1334,-0.74,-50.62],[1330,-0.74,-48.94],[1326,-0.6,-47.27],[1322,-0.6,-45.77],[1318,-0.6,-44.44],[1314,-0.6,-42.98],[1310,-0.6,-41.46],[1306,-0.6,-39.88],[1302,-0.6,-38.61],[1298,-0.6,-37.47],[1294,-0.6,-36.51],[1290,-0.6,-35.59],[1286,-0.6,-34.64],[1282,-0.6,-33.99],[1278,-0.6,-33.37],[1274,-0.6,-32.77],[1270,-0.6,-32.34],[1266,-0.6,-31.78],[1262,-0.6,-31.23],[1258,-0.6,-30.82],[1254,-0.6,-30.42],[1250,-0.6,-30.01],[1246,-0.6,-29.49],[1242,-0.6,-28.88],[1238,-0.6,-28.49],[1234,-0.6,-28.3],[1230,-0.6,-28.17],[1226,-0.6,-28.08],[1222,-0.6,-28.13],[1218,-0.6,-28.22],[1214,-0.6,-28.5],[1210,-0.6,-28.73],[1206,-0.6,-28.89],[1202,-0.6,-29.14],[1198,-0.6,-29.44],[1194,-0.6,-29.9],[1190,-0.6,-30.53],[1186,-0.6,-31.05],[1182,-0.6,-31.48],[1178,-0.6,-32.09],[1174,-0.6,-32.73],[1170,-0.6,-33.39],[1166,-0.6,-33.92],[1162,-0.6,-34.35],[1158,-0.6,-35.13],[1154,-0.6,-35.99],[1150,-0.6,-36.77],[1146,-0.6,-37.62],[1142,-0.6,-38.5],[1138,-0.6,-39.39],[1134,-0.6,-40.32],[1130,-0.6,-41.31],[1126,-0.6,-42.51],[1122,-0.6,-43.62],[1118,-0.6,-44.76],[1114,-0.6,-45.87],[1110,-0.6,-46.98],[1106,-0.6,-48.17],[1102,-0.6,-48.81],[1098,-0.6,-49.3],[1094,-0.6,-50.49],[1090,-0.6,-51.55],[1086,-0.6,-52.56],[1082,-0.6,-53.64],[1078,-0.6,-54.82],[1074,-0.6,-56.26],[1070,-0.6,-57.67],[1066,-0.6,-57.94],[1062,-0.6,-59.04],[1058,-0.6,-60.24],[1054,-0.6,-61.38],[1050,-0.6,-62.43],[1046,-0.6,-63.41],[1042,-0.6,-64.5],[1038,-0.6,-65.41],[1034,-0.6,-66.3],[1030,-0.6,-67.18],[1026,-0.6,-68.04],[1022,-0.6,-68.92],[1018,-0.6,-69.79],[1014,-0.6,-70.37],[1010,-0.6,-71.49],[1006,-0.6,-71.73],[1002,-0.6,-71.8],[998,-0.6,-71.8],[994,-0.6,-71.58],[990,-0.6,-70.99],[986,-0.6,-70.27],[982,-0.6,-69.43],[978,-0.6,-68.56],[974,-0.6,-67.52],[970,-0.6,-66.33],[966,-0.6,-64.94],[962,-0.6,-63.34],[958,-0.6,-61.21],[954,-0.6,-58.83],[950,-0.6,-56.89],[946,-0.6,-55.12],[942,-0.6,-53.31],[938,-0.6,-51.62],[934,-0.6,-49.9],[930,-0.6,-48.42],[926,-0.6,-47.01],[922,-0.6,-45.63],[918,-0.6,-44.11],[914,-0.6,-41.98],[910,-0.6,-40.02],[906,-0.6,-39.74],[902,-0.6,-39.3],[898,-0.6,-38.96],[894,-0.6,-37.98],[890,-0.6,-36.58],[886,-0.6,-35.54],[882,-0.6,-34.34],[878,-0.6,-33.23],[874,-0.6,-32.75],[870,-0.6,-32.43],[866,-0.6,-32.23],[862,-0.6,-32.55],[858,-0.6,-33.17],[854,-0.6,-33.77],[850,-0.6,-32.86],[846,-0.6,-31.82],[842,-0.6,-30.63],[838,-0.6,-29.37],[834,-0.6,-28.18],[830,-0.6,-27.14],[826,-0.6,-26.21],[822,-0.6,-25.35],[818,-0.6,-24.49],[814,-0.6,-23.62],[810,-0.6,-22.71],[806,-0.6,-20.61],[802,-0.6,-18.91],[798,-0.6,-18.01],[794,-0.6,-16.98],[790,-0.6,-15.76]];
+(async()=>{
+try{
+const $=id=>document.getElementById(id);
+/* ================= escena ================= */
+const canvas=$('lienzo');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.localClippingEnabled=true;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0f1419);
+const camera=new THREE.PerspectiveCamera(35,1,.5,2000);
+const controls=new THREE.OrbitControls(camera,canvas); controls.enableDamping=true; controls.minDistance=3; controls.maxDistance=300;
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,.85));
+const l1=new THREE.DirectionalLight(0xffffff,1.0); l1.position.set(60,80,120); scene.add(l1);
+const l2=new THREE.DirectionalLight(0x99bbff,.5); l2.position.set(-80,20,-100); scene.add(l2);
+
+/* mm del atlas → cm de la escena. X: izquierda del paciente (+). Y: arriba. Z: delante (+) */
+const MM=0.1, toScene=(x,y,z)=>new THREE.Vector3(x*MM, z*MM, -y*MM);
+const GRUPOS={vertebras:{n:'Vértebras y sacro',c:0xe6dcc6,on:true,o:.45}, discos:{n:'Discos',c:0x5fa6c2,on:true,o:.6}, tronco:{n:'Tronco cerebral y cerebelo',c:0xd9b08c,on:true}};
+const piezas=[], porGrupo={}; const grupo=new THREE.Group(); scene.add(grupo);
+async function cargarPaquete(ruta,ajustar){
+  const [meta,b64]=await Promise.all([fetch(ruta+'.json').then(r=>r.json()),fetch(ruta+'-b64.txt').then(r=>r.text())]);
+  if(ajustar) meta.forEach(ajustar);
+  const bin=atob(b64),u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); const buf=u.buffer;
+  for(const m of meta){
+    const q=new Uint16Array(buf,m.vo,m.nv*3), pos=new Float32Array(m.nv*3);
+    for(let i=0;i<m.nv;i++){ const v=toScene(m.lo[0]+q[i*3]*m.sc[0], m.lo[1]+q[i*3+1]*m.sc[1], m.lo[2]+q[i*3+2]*m.sc[2]); pos[i*3]=v.x;pos[i*3+1]=v.y;pos[i*3+2]=v.z; }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf,m.io,m.nf*3).slice(),1)); g.computeVertexNormals();
+    const G=GRUPOS[m.g]; const mat=new THREE.MeshStandardMaterial({color:G.c,roughness:.75,side:THREE.DoubleSide});
+    if(G.o){ mat.transparent=true; mat.opacity=G.o; mat.depthWrite=false; }
+    const mesh=new THREE.Mesh(g,mat); mesh.userData.m=m; mesh.visible=G.on; grupo.add(mesh); piezas.push(mesh); (porGrupo[m.g]??=[]).push(mesh);
+  }
+}
+await cargarPaquete('columna/columna',m=>{ m.g=m.t==='disco'?'discos':'vertebras'; const o=m.n; m.nom=m.t==='disco'?'Disco '+o:m.t==='sacro'?'Sacro':o; m.nomLargo=m.t==='disco'?'Disco '+o:m.t==='sacro'?'Sacro':'Vértebra '+o; });
+await cargarPaquete('medula/tronco');
+$('carga').remove();
+
+/* ================= eje y tamaño de la médula (esquemático) ================= */
+const ZTOP=1464.5, ZTIP=1035;      // base del bulbo (atlas) y punta del cono (entre L1 y L2, según Merck)
+function lerpArr(z){ // eje: interpola en CENTRO (z descendente)
+  if(z>=CENTRO[0][0]) return [CENTRO[0][1],CENTRO[0][2]]; const n=CENTRO.length; if(z<=CENTRO[n-1][0]) return [CENTRO[n-1][1],CENTRO[n-1][2]];
+  for(let i=0;i<n-1;i++){ const a=CENTRO[i],b=CENTRO[i+1]; if(z<=a[0]&&z>=b[0]){ const t=(a[0]-z)/(a[0]-b[0]); return [a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]; } }
+}
+const PERFIL=[[1464.5,8.0,6.5],[1445,6.8,5.0],[1415,6.6,4.4],[1385,7.0,4.3],[1355,7.0,4.2],[1322,5.6,3.9],[1290,5.0,3.7],[1200,4.8,3.6],[1140,4.9,3.7],[1115,5.8,4.0],[1090,6.0,4.0],[1065,5.0,3.6],[1048,3.2,2.6],[1035,.4,.4]];
+const ss=t=>t*t*(3-2*t);
+function perfil(z){ if(z>=PERFIL[0][0]) return [PERFIL[0][1],PERFIL[0][2]]; for(let i=0;i<PERFIL.length-1;i++){ const a=PERFIL[i],b=PERFIL[i+1]; if(z<=a[0]&&z>=b[0]){ const t=ss((a[0]-z)/(a[0]-b[0])); return [a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]; } } return [.4,.4]; }
+/* segmentos medulares ≈ nivel vertebral (una fuente; por validar †): la médula es más corta que la columna */
+const GRP=[ {n:['C1','C2','C3','C4'],z0:1405,z1:ZTOP}, {n:['C5','C6','C7','C8','T1','T2','T3','T4'],z0:1302,z1:1405}, {n:['T5','T6','T7','T8'],z0:1209,z1:1302}, {n:['T9','T10','T11','T12'],z0:1127,z1:1209}, {n:['L1','L2','L3','L4','L5'],z0:1050,z1:1127}, {n:['S1','S2','S3','S4','S5','Co1'],z0:ZTIP,z1:1050} ];
+const SEG=[]; GRP.forEach(g=>{ const h=(g.z1-g.z0)/g.n.length; g.n.forEach((n,i)=>SEG.push({n,z1:g.z1-h*i,z0:g.z1-h*(i+1)})); });
+const segDe=z=>SEG.find(s=>z<=s.z1+1e-6&&z>=s.z0-1e-6)||SEG[SEG.length-1];
+function vertebraDe(z){ let best=null,bd=1e9; for(const p of porGrupo.vertebras){ const b=p.userData.box||(p.userData.box=new THREE.Box3().setFromObject(p)); const zmin=b.min.y/MM,zmax=b.max.y/MM; if(z>=zmin&&z<=zmax){ const d=Math.abs((zmin+zmax)/2-z); if(d<bd){bd=d;best=p;} } } return best?best.userData.m.nom:null; }
+const colSeg=n=>({C:0xdde6f0,T:0xe8e2d2,L:0xeadccb,S:0xecd0c4,Co:0xecd0c4}[n.replace(/\d+/,'')]);
+/* geometría de la médula: anillos elípticos cada 2 mm */
+const planoMed=new THREE.Plane(new THREE.Vector3(0,-1,0),1e4); let corteActivo=false;
+const matMed=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6,side:THREE.DoubleSide,clippingPlanes:[]});
+const zs=[]; for(let z=ZTOP; z>ZTIP; z-=2) zs.push(z); zs.push(ZTIP);
+/* afección: deformación esquemática (unidades del dibujo: 88 ancho, 68 fondo) */
+const VEC={A:[0,1],P:[0,-1],I:[1,0],D:[-1,0]};
+const defo={on:false,tipo:null,z:1330,len:14,size:.55,raw:.55,k:0,dirs:[],intra:false,frac:1,thMM:5,wid:14};
+const baseC=new Map(); function base(z){ let b=baseC.get(z); if(!b){ const [cx,cy]=lerpArr(z),[rx,ry]=perfil(z); b=[cx,cy,rx,ry]; baseC.set(z,b);} return b; }
+function kAt(z){ if(!defo.on) return 0; const u=(z-defo.z)/(defo.len/2); if(Math.abs(u)>=1) return 0; return defo.k*(.5+.5*Math.cos(Math.PI*u)); }
+function defP(x,y,k){ if(k<=0) return [x,y]; if(defo.intra){ const f=1+.6*k; return [x*f,y*f]; }
+  for(const d of defo.dirs){ const [mx,my]=VEC[d],R=mx?88:68,kk=k*defo.frac,t=x*mx+y*my,s=-x*my+y*mx,t2=t*(1-kk)-kk*R*.35,s2=s*(1+.6*kk); x=t2*mx-s2*my; y=t2*my+s2*mx; }
+  return [x,y]; }
+function PT(z,x,y,sc=1){ const [cx,cy,rx,ry]=base(z); const [X,Y]=defP(x*sc,y*sc,kAt(z)); return toScene(cx+X/88*rx, cy-Y/68*ry, z); }
+const N=32; const col=[],idx=[]; const pos=new Float32Array(zs.length*N*3);
+zs.forEach((z,i)=>{ const s=segDe(z), k=SEG.indexOf(s)%2?.9:1, c=new THREE.Color(colSeg(s.n)).multiplyScalar(k);
+  for(let j=0;j<N;j++){ const a=j/N*Math.PI*2; const p=PT(z,88*Math.cos(a),68*Math.sin(a)); const q=(i*N+j)*3; pos[q]=p.x;pos[q+1]=p.y;pos[q+2]=p.z; col.push(c.r,c.g,c.b); } });
+for(let i=0;i<zs.length-1;i++) for(let j=0;j<N;j++){ const a=i*N+j,b=i*N+(j+1)%N,c=(i+1)*N+j,d=(i+1)*N+(j+1)%N; idx.push(a,b,c,b,d,c); }
+const gMed=new THREE.BufferGeometry(); gMed.setAttribute('position',new THREE.BufferAttribute(pos,3)); gMed.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); gMed.setIndex(idx); gMed.computeVertexNormals();
+const medula=new THREE.Mesh(gMed,matMed); medula.userData.cord=true; scene.add(medula);
+
+/* ================= sección transversal: regiones (coordenadas del dibujo; x+ = izquierda del paciente, y+ = adelante) ================= */
+const elip=(cx,cy,rx,ry,rot=0,n=20)=>{ const r=rot*Math.PI/180,o=[]; for(let i=0;i<n;i++){ const a=i/n*Math.PI*2,x=rx*Math.cos(a),y=ry*Math.sin(a); o.push([cx+x*Math.cos(r)-y*Math.sin(r),cy+x*Math.sin(r)+y*Math.cos(r)]); } return o; };
+const espejo=p=>p.map(([x,y])=>[-x,y]).reverse();
+/* el dibujo se hace con la parte posterior ARRIBA, como en los libros: por eso y negativo es atrás */
+const R={ // polígonos de la mitad "izquierda del paciente" (x>0)
+  gracilis:[[2,-66],[15,-64.5],[16,-38],[8,-22],[2,-18]],
+  cuneatus:[[17,-64],[36,-58],[38,-48],[32,-40],[18,-40]],
+  dsc:elip(68,-22,7,16,15), lcst:[[46,-36],[62,-30],[70,-12],[66,6],[50,0],[44,-14]], vsc:elip(74,12,6,12,-10), stt:elip(62,36,12,12), acst:elip(10,56,8,9),
+  ph:[[8,-20],[22,-40],[30,-56],[38,-60],[40,-50],[34,-30],[24,-14]], ah:[[10,12],[26,14],[40,10],[58,16],[62,30],[52,44],[34,44],[20,34]]
+};
+const CENTRO_GRIS=[[-24,-14],[-8,-20],[8,-20],[24,-14],[36,-10],[44,0],[40,10],[26,14],[10,12],[-10,12],[-26,14],[-40,10],[-44,0],[-36,-10]];
+const REG=[]; // {id,lado('I'=izq paciente,'D'=der paciente,''),pts,color,tipo,nombre}
+const DEF={ // color, nombre
+  gracilis:[0x4f8cff,'Columna posterior (fascículo grácil)'], cuneatus:[0x7aa8ff,'Columna posterior (fascículo cuneiforme)'],
+  dsc:[0x58b368,'Vía espinocerebelosa posterior'], vsc:[0x8bd17c,'Vía espinocerebelosa anterior'],
+  lcst:[0xf0883e,'Vía corticoespinal lateral (motora)'], stt:[0xe5484d,'Vía espinotalámica (dolor y temperatura)'], acst:[0xf2d94e,'Vía corticoespinal anterior'],
+  ph:[0x8d98a5,'Asta posterior'], ah:[0x9aa4b0,'Asta anterior (neurona motora inferior)']
+};
+for(const k of Object.keys(R)){ REG.push({id:k+'_I',k,lado:'I',pts:R[k],color:DEF[k][0],nombre:DEF[k][1]}); REG.push({id:k+'_D',k,lado:'D',pts:espejo(R[k]),color:DEF[k][0],nombre:DEF[k][1]}); }
+REG.push({id:'centro',k:'centro',lado:'',pts:CENTRO_GRIS,color:0xa5afbb,nombre:'Sustancia gris central y comisura'});
+const BLANCA=elip(0,0,88,68,0,48);
+const gf=z=>{ const s=segDe(z).n; const t=s[0]; return t==='C'?1.0:t==='T'?.74:t==='L'?1.12:1.25; };       // proporción de gris por nivel (esquema)
+const cf=z=>z>=1285?1: z<=1255?0:ss((z-1255)/30);                                                           // cuneiforme solo por encima de ~T6 †
+const regEscala=(r,z)=>r.k==='cuneatus'?cf(z): (r.k==='ph'||r.k==='ah'||r.k==='centro')?gf(z):1;
+
+/* vías internas en 3D (cintas a lo largo de la médula) */
+const grpInt=new THREE.Group(); scene.add(grpInt);
+const zsInt=zs.filter((z,i)=>i%2===0); if(zsInt[zsInt.length-1]!==ZTIP) zsInt.push(ZTIP);
+for(const r of REG){
+  const P=r.pts.length,pp=[],ii=[];
+  zsInt.forEach(z=>{ const sc=regEscala(r,z); for(const [x,y] of r.pts){ const p=PT(z,x,y,sc); pp.push(p.x,p.y,p.z); } });
+  for(let i=0;i<zsInt.length-1;i++) for(let j=0;j<P;j++){ const a=i*P+j,b=i*P+(j+1)%P,c=(i+1)*P+j,d=(i+1)*P+(j+1)%P; ii.push(a,b,c,b,d,c); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pp),3)); g.setIndex(ii); g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:r.color,roughness:.7,side:THREE.DoubleSide,clippingPlanes:[]})); m.userData.reg=r; m.visible=false; grpInt.add(m);
+}
+/* corte en 3D: cada región como lámina plana, en el nivel elegido */
+const grpCorte=new THREE.Group(); scene.add(grpCorte); grpCorte.visible=false;
+const mk=(pts,color,capa)=>{ const sh=new THREE.Shape(pts.map(([x,y])=>new THREE.Vector2(x,y))); const g=new THREE.ShapeGeometry(sh); g.rotateX(Math.PI/2);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-capa,polygonOffsetUnits:-capa})); return m; };
+function setPoly(mesh,pts){ const g=new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x,y])=>new THREE.Vector2(x,y)))); g.rotateX(Math.PI/2); mesh.geometry.dispose(); mesh.geometry=g; }
+const lamBlanca=mk(BLANCA,0xf2efe6,1); grpCorte.add(lamBlanca);
+const lams=REG.map((r,i)=>{ const m=mk(r.pts,r.color,2+(r.k==='ph'||r.k==='ah'||r.k==='centro'?0:1)); m.userData.reg=r; grpCorte.add(m); return m; });
+/* anillo rojo que marca la zona lesionada */
+const anillo=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,40,1,true),new THREE.MeshBasicMaterial({color:0xe5484d,transparent:true,opacity:.35,side:THREE.DoubleSide,depthWrite:false})); anillo.visible=false; scene.add(anillo);
+
+/* raíces de la cauda equina (esquemáticas) y filum terminale */
+const grpRaiz=new THREE.Group(); scene.add(grpRaiz);
+{ const mat=new THREE.MeshStandardMaterial({color:0xf2e6a0,roughness:.6});
+  for(let k=0;k<20;k++){ const lado=k%2?1:-1, i=(k>>1), zExit=1005-i*16, off=(i%5-2)*.5; const pts=[];
+    for(let t=0;t<=12;t++){ const z=1050-(1050-zExit)*t/12, [cx,cy]=lerpArr(z), spread=(t/12)**1.6*5.5*lado*(1+i*.04); pts.push(toScene(cx+off*(1-t/12)+spread, cy-off*.5, z)); }
+    grpRaiz.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,.045+(.01*(i%3)),6),mat)); }
+  const f=[]; for(let z=ZTIP;z>=800;z-=10){ const [cx,cy]=lerpArr(z); f.push(toScene(cx,cy,z)); }
+  grpRaiz.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(f),30,.03,6),new THREE.MeshStandardMaterial({color:0xbfc7cf}))); }
+
+function recalcGeom(){
+  const a=gMed.attributes.position.array; zs.forEach((z,i)=>{ for(let j=0;j<N;j++){ const ang=j/N*Math.PI*2, p=PT(z,88*Math.cos(ang),68*Math.sin(ang)), q=(i*N+j)*3; a[q]=p.x;a[q+1]=p.y;a[q+2]=p.z; } });
+  gMed.attributes.position.needsUpdate=true; gMed.computeVertexNormals(); gMed.computeBoundingSphere();
+  for(const m of grpInt.children){ const r=m.userData.reg, arr=m.geometry.attributes.position.array; let w=0; zsInt.forEach(z=>{ const sc=regEscala(r,z); for(const [x,y] of r.pts){ const p=PT(z,x,y,sc); arr[w++]=p.x;arr[w++]=p.y;arr[w++]=p.z; } }); m.geometry.attributes.position.needsUpdate=true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); } }
+const grpMasa=new THREE.Group(); scene.add(grpMasa);
+const geo0=new Map(); function g0(p){ let g=geo0.get(p); if(!g){ p.geometry.computeBoundingBox(); const b=p.geometry.boundingBox; g={c:b.getCenter(new THREE.Vector3()),bot:b.min.y,top:b.max.y}; geo0.set(p,g);} return g; }
+function aplicarDisco(){
+  for(const p of piezas){ if(p.userData.m.g==='tronco') continue; p.position.set(0,0,0); p.scale.set(1,1,1); if(p.userData.m.t==='disco'){ p.material.emissive.set(0x000000); p.material.color.set(GRUPOS.discos.c); } }
+  discoRes=null; $('transH').oninput({target:$('transH')});
+  if(!(defo.on&&defo.tipo==='degen')) return;
+  let best=null,bd=1e9; for(const d of (porGrupo.discos||[])){ const dz=Math.abs(g0(d).c.y/MM-defo.z); if(dz<bd){bd=dz;best=d;} }
+  if(!best) return; const g=g0(best), h=defo.raw*.6, dy=(g.top-g.bot)*h;
+  for(const p of piezas){ if(p===best||p.userData.m.g==='tronco') continue; if(g0(p).c.y>g.c.y) p.position.y-=dy; }
+  const sy=1-h, sxz=1+.15*h; best.material.emissive.set(0x552200); best.material.color.set(0xff8a00); discoRes=best; best.material.opacity=1; best.material.transparent=false; best.material.depthWrite=true; best.material.needsUpdate=true; best.scale.set(sxz,sy,sxz); best.position.set(g.c.x*(1-sxz),g.bot*(1-sy),g.c.z*(1-sxz)); }
+function colocarMasas(){
+  aplicarDisco();
+  while(grpMasa.children.length){ const m=grpMasa.children.pop(); m.geometry.dispose(); m.material.dispose(); }
+  if(!defo.on) return; const T=TIPOS[defo.tipo]; const [cx,cy,rx,ry]=base(defo.z);
+  const mkM=(hx,hy,hz,p)=>{ const m=new THREE.Mesh(new THREE.SphereGeometry(1,28,18),new THREE.MeshStandardMaterial({color:T.color,roughness:.5,emissive:T.color,emissiveIntensity:.12,transparent:true,opacity:T.degen?.22:.92,depthWrite:!T.degen,clippingPlanes:[]})); m.scale.set(hx*MM,hy*MM,hz*MM); m.position.copy(p); grpMasa.add(m); };
+  const rr=defo.z<ZTIP+8?[5.5,4.5]:[Math.max(rx,4),Math.max(ry,3.5)];
+  if(defo.intra){ const f=1+.6*defo.k; mkM(rr[0]*.55*f,defo.len/2,rr[1]*.55*f,toScene(cx,cy,defo.z)); return; }
+  for(const d of defo.dirs){ const [mx,my]=VEC[d], Rm=mx?rr[0]:rr[1], face=Rm*(1-1.35*defo.k*defo.frac), th=defo.thMM, cen=face+th*.45, hw=defo.wid/2;
+    mkM(mx?th/2:hw, defo.len/2, mx?hw:th/2, toScene(cx+mx*cen, cy-my*cen, defo.z)); }
+}
+/* ================= interfaz ================= */
+const capas={ vertebras:['Vértebras y sacro',0xe6dcc6], discos:['Discos',0x5fa6c2], tronco:['Tronco y cerebelo',0xd9b08c], medula:['Médula',0xdde6f0], interior:['Vías internas (ver dentro)',0xe5484d], raices:['Raíces y cauda equina',0xf2e6a0] };
+const est={vertebras:true,discos:true,tronco:true,medula:true,interior:false,raices:true};
+function aplicarCapas(){ (porGrupo.vertebras||[]).forEach(p=>p.visible=est.vertebras); (porGrupo.discos||[]).forEach(p=>p.visible=est.discos); (porGrupo.tronco||[]).forEach(p=>p.visible=est.tronco);
+  medula.visible=est.medula; grpInt.children.forEach(m=>m.visible=est.interior); grpRaiz.visible=est.raices;
+  const tr=est.interior||(defo.on&&defo.intra); matMed.transparent=tr; matMed.opacity=tr?.3:1; matMed.depthWrite=!tr; matMed.needsUpdate=true; }
+for(const [k,[n,c]] of Object.entries(capas)){ const lab=document.createElement('label'),cb=document.createElement('input'); cb.type='checkbox'; cb.checked=est[k]; cb.id='c_'+k; const sw=document.createElement('span'); sw.className='sw'; sw.style.background='#'+c.toString(16).padStart(6,'0'); lab.append(cb,sw,document.createTextNode(n)); $('capas').appendChild(lab); cb.onchange=()=>{ est[k]=cb.checked; aplicarCapas(); }; }
+aplicarCapas();
+let discoRes=null;
+$('transH').oninput=e=>{ const o=1-e.target.value/100; [...(porGrupo.vertebras||[]),...(porGrupo.discos||[])].forEach(p=>{ if(p===discoRes){ p.material.opacity=1; p.material.transparent=false; p.material.depthWrite=true; p.material.needsUpdate=true; return; } p.material.opacity=o; p.material.transparent=o<1; p.material.depthWrite=o>=1; p.material.needsUpdate=true; }); };
+$('transH').oninput({target:$('transH')});
+
+/* vistas */
+const cajaTodo=new THREE.Box3(); [...piezas,medula].forEach(p=>cajaTodo.expandByObject(p));
+let enfoque='todo', ultima='lado';
+function zona(){ if(enfoque==='cervical') return {c:toScene(...[...lerpArr(1400),1400]).setX(0),h:14}; if(enfoque==='conus') return {c:toScene(...[...lerpArr(1000),1000]).setX(0),h:16};
+  const c=new THREE.Vector3(); cajaTodo.getCenter(c); return {c,h:48}; }
+function vista(v){ ultima=v||ultima; if(ultima==='arriba'){ mirarCorte(); return; }
+  const {c,h}=zona(), d=h*2.7, dir={lado:[1,0,0],frente:[0,0,1],atras:[0,0,-1]}[ultima]; const cc=c.clone(); cc.y-=h*.1;
+  camera.position.set(cc.x+dir[0]*d,cc.y+dir[1]*d,cc.z+dir[2]*d); controls.target.copy(cc); controls.update(); }
+function mirarCorte(){ const z=nivelZ(), [cx,cy]=lerpArr(z), c=toScene(cx,cy,z); camera.position.set(c.x,c.y+9,c.z+.01); controls.target.copy(c); controls.update(); }
+document.querySelectorAll('[data-vista]').forEach(b=>b.onclick=()=>vista(b.dataset.vista));
+$('enfoque').onchange=e=>{ enfoque=e.target.value; vista(ultima==='arriba'?'lado':ultima); };
+vista('lado');
+
+/* ================= ventana: nivel, figura, lesión y síndromes ================= */
+let zSel=1330, lesion=new Set(), sindrome=null, ladoHemi='D', modoV='lesion';
+const nivelZ=()=>zSel;
+const slider=$('vSlider');
+const zDeSlider=v=>ZTIP+(ZTOP-ZTIP)*(1-v/1000), sliderDeZ=z=>Math.round((1-(z-ZTIP)/(ZTOP-ZTIP))*1000);
+slider.value=sliderDeZ(zSel);
+const SVGNS='http://www.w3.org/2000/svg';
+const hex=c=>'#'+c.toString(16).padStart(6,'0'), pathDe=pts=>'M'+pts.map(p=>p.join(',')).join('L')+'Z';
+const lesVis=id=>lesion.has(id)&&(modoV!=='afeccion'||kAt(zSel)>.3*Math.max(defo.k,1e-6));
+function dibujar(){
+  const z=zSel, k=kAt(z), afec=modoV==='afeccion';
+  if(afec&&defo.on&&defo.z<ZTIP+8){ $('svgwrap').innerHTML='<div class="peq" style="padding:36px 12px;text-align:center">Debajo del cono medular (cerca de L1-L2) no hay médula que cortar: aquí están las raíces de la cauda equina. Míralas en el 3D, marcadas en rojo.</div>'; return; }
+  let s=`<svg viewBox="-125 -112 250 224" xmlns="${SVGNS}"><defs><pattern id="rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e5484d"/><line x1="0" y1="0" x2="0" y2="6" stroke="#600" stroke-width="2"/></pattern></defs>`;
+  const D=(pts,sc)=>pts.map(([x,y])=>defP(x*sc,y*sc,k));
+  s+=`<path d="${pathDe(D(BLANCA,1))}" fill="#e9e5da" stroke="#0006"/>`;
+  const orden=['ph','ah','centro','gracilis','cuneatus','dsc','vsc','lcst','stt','acst'];
+  for(const kk of orden) for(const r of REG.filter(r=>r.k===kk)){ const sc=regEscala(r,z); if(sc<.02) continue; const les=lesVis(r.id);
+    s+=`<path class="reg${les?' les':''}${afec?' fijo':''}" data-id="${r.id}" d="${pathDe(D(r.pts,sc))}" fill="${les?'url(#rayas)':hex(r.color)}"><title>${r.nombre} (${r.lado==='I'?'lado izquierdo':r.lado==='D'?'lado derecho':'central'})</title></path>`; }
+  s+=`<circle r="2.2" fill="#fff" stroke="#0007" stroke-width=".5"/>`;
+  if(afec&&defo.on&&defo.k>0){ const bell=k/defo.k;
+    if(bell>.04){ const T=TIPOS[defo.tipo], c=hex(T.color);
+      if(defo.intra){ const f=1+.6*k, q=Math.sqrt(bell); s+=`<ellipse rx="${44*f*q}" ry="${34*f*q}" fill="${c}" fill-opacity=".85" stroke="#000a"/>`; }
+      else for(const d of defo.dirs){ const [mx,my]=VEC[d],R=mx?88:68,kd=k*defo.frac,face=R*(1-1.35*kd),th=defo.thMM*17*Math.pow(bell,.6),cen=face+th*.45,hw=Math.min(mx?55:75,defo.wid*5.5);
+        s+=`<ellipse cx="${mx*cen}" cy="${my*cen}" rx="${mx?th/2:hw}" ry="${mx?hw:th/2}" fill="${c}" fill-opacity=".9" stroke="#000a"/>`; } } }
+  s+=`<text x="-118" y="-100" fill="#9aa7b5" font-size="9">D</text><text x="112" y="-100" fill="#9aa7b5" font-size="9">I</text>`;
+  s+=`<text x="0" y="-102" fill="#9aa7b5" font-size="8" text-anchor="middle">posterior (atrás)</text><text x="0" y="108" fill="#9aa7b5" font-size="8" text-anchor="middle">anterior (adelante)</text></svg>`;
+  $('svgwrap').innerHTML=s;
+  $('svgwrap').querySelectorAll('.reg').forEach(p=>p.onclick=()=>{ if(modoV==='afeccion') return; const id=p.dataset.id; lesion.has(id)?lesion.delete(id):lesion.add(id); sindrome=null; actualizar(); });
+}
+const LEYENDA='Vista como un corte de TAC: se mira desde los pies, el lado derecho del paciente queda a la izquierda de la imagen. Toca una zona para marcarla como lesionada. † La forma de cada nivel es un esquema; sus proporciones son aproximadas.';
+$('vLeyenda').textContent=LEYENDA;
+/* síndromes (texto: Manual Merck profesional; † = texto general, sin verificar en esa fuente) */
+const todas=lado=>REG.filter(r=>r.lado===lado).map(r=>r.id);
+const SIND={
+ hemi:{n:'Hemisección (Brown-Séquard)',reg:()=>todas(ladoHemi),
+   causa:'Lesión de un solo lado de la médula, típicamente por trauma penetrante. También puede verse en esclerosis múltiple. Es poco frecuente. A veces solo falla parte de un lado (Brown-Séquard parcial).'},
+ central:{n:'Síndrome medular central',reg:()=>['centro','ah_I','ah_D'],
+   causa:'Lesión del centro de la médula, sobre todo la sustancia gris central (incluye las fibras espinotalámicas que cruzan). Suele deberse a trauma, siringe o tumor en el centro de la médula.',
+   extra:['Si es cervical: la debilidad tiende a ser más intensa en brazos que en piernas y región sacra.','Si es torácico: la debilidad es intensa en piernas y región sacra, con brazos respetados.','Este es el único síndrome que puede respetar segmentos por debajo de la lesión.']},
+ anterior:{n:'Síndrome medular anterior',reg:()=>['ah_I','ah_D','stt_I','stt_D','vsc_I','vsc_D','lcst_I','lcst_D','acst_I','acst_D','centro'],
+   causa:'Lesión que afecta sobre todo la parte anterior de la médula, a menudo por infarto (por ejemplo, oclusión de la arteria espinal anterior).',
+   extra:['Fallan todas las vías salvo las columnas posteriores: se conserva la posición y la vibración.']},
+ posterior:{n:'Síndrome medular posterior †',reg:()=>['gracilis_I','gracilis_D','cuneatus_I','cuneatus_D'],
+   causa:'† Lesión de las columnas posteriores. Es poco frecuente. No encontré este síndrome en la fuente principal; debe validarse.',
+   extra:['† Se pierde tacto fino, posición y vibración en ambos lados por debajo de la lesión; la fuerza y el dolor/temperatura se conservan.']},
+ completa:{n:'Sección completa / mielopatía transversa',reg:()=>REG.map(r=>r.id),
+   causa:'Lesión que afecta todas o casi todas las vías de la médula en uno o más segmentos.',
+   extra:['Se pierden todas las funciones mediadas por la médula por debajo del nivel: movimiento, sensibilidad, control de vejiga e intestino.','Al inicio puede haber shock medular: parálisis flácida con reflejos disminuidos. Días o semanas después evoluciona a parálisis espástica con reflejos exagerados.']},
+ conus:{n:'Síndrome del cono medular',reg:()=>[],especial:'conus',
+   causa:'Lesiones alrededor de L1, donde termina la médula (el cono medular queda usualmente entre L1 y L2).',
+   cuadro:['Debilidad en la parte distal de las piernas','Pérdida de sensibilidad en periné y región perianal (“anestesia en silla de montar”)','Disfunción eréctil','Retención urinaria, aumento de frecuencia o incontinencia','Incontinencia fecal; esfínter anal hipotónico','Reflejos bulbocavernoso y del guiño anal anormales']},
+ cauda:{n:'Síndrome de cauda equina',reg:()=>[],especial:'cauda',
+   causa:'No es un síndrome medular: se dañan 2 o más de las 18 raíces nerviosas por debajo del cono medular. Lo más común es una hernia de disco lumbar. Otras causas: anomalías congénitas (espina bífida), infección, absceso epidural, tumor, trauma, estenosis (rara), malformación arteriovenosa.',
+   cuadro:['Debilidad de ambas piernas (músculos de L3 a S1)','Pérdida de sensibilidad según las raíces, a menudo en silla de montar','Disfunción de vejiga, intestino y región pudenda','A diferencia de la lesión medular, el tono muscular y los reflejos de las piernas están disminuidos','Si hay duda: resonancia magnética de inmediato (o mielo-TAC si no hay)']}
+};
+/* qué pierde cada región (lado = lado de la región lesionada) */
+const OP={D:'I',I:'D'}, nl=l=>l==='D'?'derecho':'izquierdo';
+const EFECTO={
+ gracilis:l=>({t:'Pérdida de tacto, posición y vibración',lado:nl(l),m:'sens'}), cuneatus:l=>({t:'Pérdida de tacto, posición y vibración (miembro superior)',lado:nl(l),m:'sens'}),
+ lcst:l=>({t:'Debilidad por neurona motora superior (primero flácida si es aguda; luego espástica)',lado:nl(l),m:'mot'}),
+ stt:l=>({t:'Pérdida de dolor y temperatura †(empieza 1–2 segmentos por debajo)',lado:nl(OP[l]),m:'sens',opuesto:true}),
+ dsc:l=>({t:'† Alteración de la coordinación (propiocepción inconsciente)',lado:nl(l),m:'otro'}), vsc:l=>({t:'† Alteración de la coordinación (propiocepción inconsciente)',lado:nl(l),m:'otro'}),
+ acst:l=>({t:'† Debilidad de la musculatura del tronco',lado:nl(l),m:'mot'}),
+ ah:l=>({t:'Debilidad flácida con atrofia y pérdida de reflejos, en los músculos de ese segmento (neurona motora inferior)',lado:nl(l),m:'mot'}),
+ ph:l=>({t:'† Pérdida de sensibilidad del segmento donde entra la raíz',lado:nl(l),m:'sens'}),
+ centro:l=>({t:'Pérdida de dolor y temperatura en los segmentos afectados, por daño de las fibras que cruzan',lado:'ambos lados',m:'sens'})
+};
+function igualA(set,arr){ return arr.length===set.size && arr.every(x=>set.has(x)); }
+function patron(){ if(!lesion.size) return null;
+  for(const k of ['completa','anterior','central','posterior']) if(igualA(lesion,SIND[k].reg())) return k;
+  if(igualA(lesion,todas('D'))||igualA(lesion,todas('I'))) return 'hemi'; return 'otro'; }
+function textoDeficit(){
+  const sd=sindrome?SIND[sindrome]:null, pa=sindrome?null:patron(), sd2=sd||(pa&&pa!=='otro'?SIND[pa]:null);
+  let h='';
+  const seg=segDe(zSel), vert=vertebraDe(zSel);
+  if(sd&&sd.especial){ h+=`<div class="t">${sd.n}</div><div>${sd.causa}</div><ul>${sd.cuadro.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+    h+=sd.especial==='conus'?'<div class="peq">En 3D se marca el cono medular y se muestran las raíces.</div>':'<div class="peq">En 3D se marcan las raíces de la cauda equina.</div>'; return h; }
+  if(!lesion.size) return `<div class="t">Sin lesión marcada</div><div>Toca zonas del corte, o elige un síndrome.</div>`;
+  if(sd2) h+=`<div class="t">${pa==='hemi'||sindrome==='hemi'?'Patrón compatible con: Hemisección (Brown-Séquard), lado '+nl(ladoDe()):'Patrón compatible con: '+sd2.n}</div><div>${sd2.causa}</div>`; else h+=`<div class="t">Patrón mixto, que no corresponde a un síndrome clásico</div>`;
+  h+=`<div class="peq">Nivel del corte: segmento ${seg.n}${vert?` (cerca de la vértebra ${vert})`:''}. Se pierde por debajo de ese nivel, salvo la neurona motora inferior (en el propio segmento).</div>`;
+  const ef=new Map(); for(const id of lesion){ const r=REG.find(r=>r.id===id); const e=EFECTO[r.k](r.lado||''); const key=e.t+'|'+e.lado; if(!ef.has(key)) ef.set(key,e); }
+  const grupos={mot:'Movimiento',sens:'Sensibilidad',otro:'Otros'};
+  for(const g of ['mot','sens','otro']){ const L=[...ef.values()].filter(e=>e.m===g); if(L.length) h+=`<div class="t" style="margin-top:6px">${grupos[g]}</div><ul>${L.map(e=>`<li>${e.t} — ${e.lado}</li>`).join('')}</ul>`; }
+  if(sd2&&sd2.extra) h+=`<div class="t" style="margin-top:6px">Datos del síndrome</div><ul>${sd2.extra.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+  const n=seg.n; if(/^(C8|T1)$/.test(n)) h+=`<div class="peq">Lesión entre C8 y T1: puede haber síndrome de Horner (pupila pequeña, ptosis, falta de sudor en la cara).</div>`;
+  return h; }
+const ladoDe=()=>[...lesion].some(id=>id.endsWith('_D'))?'D':'I';
+function actualizar(){
+  dibujar(); $('vDeficit').innerHTML=modoV==='afeccion'?textoAfeccion():textoDeficit();
+  const seg=segDe(zSel), vert=vertebraDe(zSel); $('vNivel').textContent=`segmento ${seg.n}${vert?`  (≈ vértebra ${vert})`:''}`;
+  $('vTitulo').textContent='Corte de la médula · '+seg.n;
+  document.querySelectorAll('#vSind button').forEach(b=>b.classList.toggle('on',b.dataset.k===sindrome));
+  $('vLado').style.display=(modoV==='lesion'&&(sindrome==='hemi'||(!sindrome&&patron()==='hemi')))?'flex':'none';
+  $('ladoD').classList.toggle('on',ladoHemi==='D'); $('ladoI').classList.toggle('on',ladoHemi==='I');
+  actualizar3D();
+}
+function actualizar3D(){
+  const sp=sindrome&&SIND[sindrome].especial; const hayCorte=ventanaAbierta&&!sp; corteActivo=hayCorte;
+  planoMed.constant=zSel*MM+.02; const cp=hayCorte?[planoMed]:[];
+  matMed.clippingPlanes=cp; matMed.needsUpdate=true; grpInt.children.forEach(m=>{ m.material.clippingPlanes=cp; m.material.needsUpdate=true; });
+  grpMasa.children.forEach(m=>{ m.material.clippingPlanes=cp; m.material.needsUpdate=true; });
+  grpCorte.visible=hayCorte;
+  if(hayCorte){ const [cx,cy]=lerpArr(zSel),[rx,ry]=perfil(zSel),c=toScene(cx,cy,zSel); grpCorte.position.set(c.x,c.y+.015,c.z); const sx=rx/88*MM, sy=ry/68*MM, k=kAt(zSel);
+    setPoly(lamBlanca,BLANCA.map(([x,y])=>defP(x,y,k))); lamBlanca.scale.set(sx,1,sy);
+    lams.forEach(m=>{ const r=m.userData.reg,sc=regEscala(r,zSel); m.visible=sc>.02; if(m.visible) setPoly(m,r.pts.map(([x,y])=>defP(x*sc,y*sc,k))); m.scale.set(sx,1,sy); m.material.color.set(lesVis(r.id)?0xe5484d:r.color); }); }
+  const hay=hayCorte&&lesion.size>0&&modoV==='lesion'; anillo.visible=hay||!!sp;
+  if(hay){ const [cx,cy]=lerpArr(zSel),[rx,ry]=perfil(zSel),c=toScene(cx,cy,zSel); anillo.position.set(c.x,c.y,c.z); anillo.scale.set(rx*MM*1.18,.7,ry*MM*1.18); }
+  if(sp){ const z=sp==='conus'?1048:960; const [cx,cy]=lerpArr(z),[rx,ry]=perfil(Math.max(z,ZTIP+3)),c=toScene(cx,cy,z); anillo.position.set(c.x,c.y,c.z); anillo.scale.set(Math.max(rx,5)*MM*1.4,sp==='conus'?2.4:9,Math.max(ry,4)*MM*1.4+.3); }
+  const rojo=sp==='cauda'||(defo.on&&defo.z<ZTIP+8&&modoV==='afeccion');
+  grpRaiz.children.forEach(m=>{ m.material.emissive&&m.material.emissive.set(rojo?0x7a1f22:0x000000); });
+}
+for(const [k,s] of Object.entries(SIND)){ const b=document.createElement('button'); b.textContent=s.n; b.dataset.k=k; b.onclick=()=>{ sindrome=(sindrome===k?null:k); lesion=new Set(sindrome?s.reg():[]);
+    if(sindrome==='conus'){ zSel=1045; slider.value=sliderDeZ(zSel); enfoque='conus'; $('enfoque').value='conus'; est.raices=true; $('c_raices').checked=true; aplicarCapas(); vista('lado'); }
+    if(sindrome==='cauda'){ enfoque='conus'; $('enfoque').value='conus'; est.raices=true; $('c_raices').checked=true; aplicarCapas(); vista('lado'); }
+    actualizar(); }; $('vSind').appendChild(b); }
+const LIMPIAR=document.createElement('button'); LIMPIAR.textContent='Limpiar lesión'; LIMPIAR.onclick=()=>{ lesion=new Set(); sindrome=null; actualizar(); }; $('vSind').appendChild(LIMPIAR);
+$('ladoD').onclick=()=>{ ladoHemi='D'; if(sindrome==='hemi') lesion=new Set(SIND.hemi.reg()); actualizar(); };
+$('ladoI').onclick=()=>{ ladoHemi='I'; if(sindrome==='hemi') lesion=new Set(SIND.hemi.reg()); actualizar(); };
+slider.oninput=()=>{ zSel=zDeSlider(+slider.value); actualizar(); };
+let ventanaAbierta=false;
+function abrirVentana(v){ ventanaAbierta=v; $('ventana').classList.toggle('abierta',v); document.body.classList.toggle('vent',v); $('bVentana').classList.toggle('on',v); if(v) actualizar(); else actualizar3D(); }
+$('bVentana').onclick=()=>abrirVentana(!ventanaAbierta); $('vCerrar').onclick=()=>abrirVentana(false);
+
+/* ================= simulador de afecciones ================= */
+const M='https://www.merckmanuals.com/professional/';
+const FU={
+ comp:['Merck: compresión medular',M+'neurologic-disorders/spinal-cord-disorders/spinal-cord-compression'],
+ abs:['Merck: absceso epidural espinal',M+'neurologic-disorders/spinal-cord-disorders/spinal-epidural-abscess'],
+ cdisc:['Merck: hernia de disco cervical',M+'musculoskeletal-and-connective-tissue-disorders/neck-and-back-pain/cervical-disc-herniation'],
+ spond:['Merck: espondilosis cervical y mielopatía',M+'neurologic-disorders/spinal-cord-disorders/cervical-spondylosis-and-spondylotic-cervical-myelopathy'],
+ cauda:['Merck: síndrome de cauda equina',M+'neurologic-disorders/spinal-cord-disorders/cauda-equina-syndrome']
+};
+const TIPOS={
+ disco:{n:'Hernia de disco',color:0xffb454,dir:'A',len:12,size:.55,wid:11,
+  ritmo:'aguda (por trauma) o subaguda (días a semanas, en cuello o, rara vez, tórax)',
+  desc:'El núcleo del disco se sale por un desgarro del anillo y se desplaza hacia atrás o atrás-lateral, dentro del canal. Puede comprimir la raíz o la médula, sobre todo si el canal ya es estrecho. En el cuello, las raíces C6 y C7 son las más afectadas.',
+  hacer:['Diagnóstico: RM o TAC. Ojo: muchas hernias no dan síntomas; hay que relacionar la clínica con la imagen antes de hacer algo invasivo.',
+   'Cuadro leve: analgésicos, actividad ligera y fisioterapia. Cerca del 75% de las radiculopatías cervicales agudas mejora mucho en 6 semanas sin cirugía.',
+   'Se considera cirugía si hay déficit que progresa o es grave, dolor de raíz intratable, o compresión de la médula con mielopatía.',
+   'Si hay signos de compresión medular que coinciden con la RM: evaluación quirúrgica inmediata (descompresión).',
+   'En radiculopatía cervical lo más usado es la discectomía anterior con fusión cervical. La laminectomía no se hace sola, sin fusión posterior, por el riesgo de cifosis.'],
+  fu:['cdisc','comp']},
+ espond:{n:'Espondilosis / estenosis (osteofitos)',color:0xd8c9a8,dir:'AP',len:22,size:.5,wid:16,
+  ritmo:'crónica (meses a años)',
+  desc:'Artrosis del cuello: picos de hueso (osteofitos) y ligamento amarillo engrosado estrechan el canal, sobre todo si ya era angosto (menos de 10 mm). Aprietan la médula por delante y por detrás. Los forámenes C5-C6 y C6-C7 son los más comunes para radiculopatía.',
+  hacer:['Diagnóstico: RM, TAC o mielo-TAC.',
+   'Solo raíz: antiinflamatorios (o un corticoide) y collarín blando. Si no mejora, puede hacer falta descompresión.',
+   'Indicaciones de descompresión: dolor intratable o compromiso de la médula (debilidad progresiva, disfunción de vejiga o intestino).',
+   'Médula muy comprimida: suele hacer falta laminectomía cervical. Por vía posterior se alivia la compresión, pero quedan los osteofitos delante y puede haber inestabilidad y cifosis; por eso en general se prefiere la vía anterior con fusión.',
+   'Si hay espasmos: relajantes como baclofeno.',
+   '† Tras un trauma, estos pacientes pueden hacer un síndrome medular central.'],
+  fu:['spond','comp']},
+ tumor:{n:'Tumor extradural (metástasis)',color:0xb04dd0,dir:'A',len:28,size:.6,wid:16,
+  ritmo:'aguda o subaguda (días a semanas); puede empeorar de golpe',
+  desc:'La compresión viene casi siempre de fuera de la médula (extramedular). La metástasis es la causa tumoral más común de compresión aguda o subaguda. † En el dibujo la puse por delante, en el cuerpo vertebral; puede estar en otro sitio.',
+  hacer:['RM (o mielo-TAC si no hay RM) de inmediato. Hay dolor marcado a la percusión de la columna.',
+   'Si hay déficit o dolor: dexametasona de inmediato y luego, sin demora, descompresión quirúrgica o radioterapia. La radioterapia se usa si el tumor es radiosensible.',
+   'Cirugía indicada si: el déficit empeora a pesar del tratamiento sin cirugía, hace falta biopsia, la columna es inestable, o el tumor reaparece tras la radioterapia.',
+   'El tumor metastásico destruye el hueso cercano pero no daña el disco (la discitis orienta más a absceso).'],
+  fu:['comp','abs']},
+ hematoma:{n:'Hematoma epidural',color:0xb3171e,dir:'P',len:55,size:.5,wid:16,
+  ritmo:'subaguda; por trauma, aguda. El espontáneo es raro',
+  desc:'Sangre en el espacio epidural. Viene de un trauma con lesión grave de hueso o ligamentos o, rara vez, aparece solo. † En el dibujo lo puse por detrás, que es lo típico; la fuente no dice dónde.',
+  hacer:['RM (o mielo-TAC) de inmediato. Hay dolor marcado a la percusión de la columna.',
+   'Si un hematoma comprime la médula, la cirugía (descompresión) está indicada.',
+   '† Revisar si el paciente toma anticoagulantes o tiene problemas de coagulación: es lo habitual en la práctica, pero no lo verifiqué en la fuente.',
+   '† Si fue trauma: la página de Merck "cuidado inmediato del trauma espinal" no la revisé.'],
+  fu:['comp']},
+ absceso:{n:'Absceso epidural',color:0xe8d84a,dir:'P',len:45,size:.5,wid:16,
+  ritmo:'subaguda; los déficits avanzan en horas a días',
+  desc:'Pus en el espacio epidural, casi siempre en tórax o lumbar. Suele haber una infección de base (endocarditis, hueso, piel, diente). El germen más común es Staphylococcus aureus (cerca del 60%). † En el dibujo lo puse por detrás.',
+  hacer:['Sospecharlo con dolor de espalda sin trauma, sobre todo con dolor focal a la percusión, fiebre, infección reciente o drogas inyectadas. RM inmediata aunque aún no haya déficit.',
+   'Cultivos de sangre y del material. No hacer punción lumbar: si el absceso bloquea el LCR puede provocar herniación de la médula.',
+   'Después de tomar hemocultivos, antibióticos empíricos: por ejemplo vancomicina (estafilococo) y ceftriaxona (anaerobios). Si fue tras cirugía neurológica o instrumentación urológica: ceftazidima, cefepima o meropenem, con vancomicina.',
+   'Sin déficit: antibióticos, con o sin aspiración con aguja guiada por imagen. Con déficit (debilidad, vejiga o intestino): drenaje quirúrgico inmediato.',
+   'La discitis (disco inflamado) orienta a absceso; la metástasis destruye hueso sin tocar el disco.'],
+  fu:['abs','comp']},
+ fractura:{n:'Fractura con fragmento en el canal',color:0xf5f5f0,dir:'A',len:16,size:.65,wid:14,
+  ritmo:'aguda (minutos a horas)',
+  desc:'Una fractura por aplastamiento o una luxación empuja fragmentos de hueso (o disco) hacia el canal. † En el dibujo el fragmento viene de adelante (cuerpo vertebral).',
+  hacer:['Si se sospecha lesión ósea que exige inmovilizar la columna: inmovilizar de inmediato. La TAC detecta mejor el hueso que la radiografía.',
+   'RM (o mielo-TAC) para ver la médula.',
+   'Cirugía indicada si la columna es inestable o el déficit empeora a pesar del tratamiento sin cirugía.',
+   'Si hay déficit o dolor por la compresión: dexametasona seguida de descompresión (regla general de compresión medular).',
+   '† En trauma, el manejo exacto (corticoides, momento de la cirugía) está en la página "cuidado inmediato del trauma espinal" de Merck, que no revisé.'],
+  fu:['comp']},
+ degen:{n:'Disco comprimido (aplastado)',color:0xffb454,dir:'A',len:10,size:.5,wid:16,degen:true,
+  ritmo:'crónica (años)',
+  desc:'† El disco pierde agua y altura: se aplasta y se abulta hacia el canal y hacia los agujeros por donde salen las raíces. Un disco aplastado no siempre duele ni comprime. Con los años, la artrosis forma picos de hueso (osteofitos) que pueden estrechar el canal (espondilosis). La fuente que revisé describe la artrosis cervical y dice que una hernia se seca y se encoge con el tiempo; la pérdida de altura en sí no la detalla.',
+  hacer:['Hay hallazgos en la imagen sin síntomas: hay que relacionar la clínica con la RM antes de hacer algo invasivo (la fuente lo dice de la hernia).',
+   'Solo dolor de raíz: antiinflamatorios (o un corticoide), collarín blando, actividad ligera y fisioterapia. Si no mejora, puede hacer falta descompresión.',
+   'Indicaciones de descompresión: dolor intratable o compromiso de la médula (debilidad progresiva, disfunción de vejiga o intestino).',
+   'Si la médula está muy comprimida por osteofitos: suele hacer falta cirugía; por vía posterior queda hueso delante y puede haber inestabilidad y cifosis, por eso en general se prefiere la vía anterior con fusión.'],
+  fu:['spond','cdisc']},
+ intra:{n:'Tumor dentro de la médula',color:0xc060e0,dir:'',len:40,size:.5,wid:14,intra:true,
+  ritmo:'† no lo dice la fuente que revisé',
+  desc:'Las lesiones dentro de la médula (intramedulares) son mucho menos comunes que las compresiones desde fuera. En vez de empujar la médula, la hinchan.',
+  hacer:['Las lesiones intramedulares tienden a dar dolor quemante mal localizado (no de raíz), respetan la sensibilidad de los dermatomas sacros y suelen dar paresia espástica.',
+   'RM para ver el nivel y la extensión.',
+   '† El manejo específico (biopsia, resección, radioterapia) no está en las fuentes que revisé: lo debe completar el neurocirujano.'],
+  fu:['comp']}
+};
+const CAUDA_HACER=['Debajo de L1-L2 ya no hay médula: se comprimen raíces (cauda equina). La causa más común es una hernia de disco.',
+ 'RM de inmediato (o mielo-TAC si no hay RM).',
+ 'Si hay debilidad de las piernas o disfunción de vejiga o intestino: cirugía de descompresión inmediata (por ejemplo discectomía o laminectomía).',
+ 'Analgésicos; si no bastan, corticoides sistémicos o epidurales (alivio modesto y temporal; también reducen la inflamación).'];
+const LEYENDA_A='Simulación de enseñanza, no una imagen real: la masa y la deformación de la médula son un dibujo. † Qué vías se afectan según el tamaño y el lado es una regla simple mía, no un dato de la fuente. Mueve el nivel del corte para ver la compresión a lo largo de la masa.';
+const aTipo=$('aTipo'),aNivel=$('aNivel'),aTam=$('aTam'),aLong=$('aLong'); let aDir='A';
+for(const [k,T] of Object.entries(TIPOS)){ const o=document.createElement('option'); o.value=k; o.textContent=T.n; aTipo.appendChild(o); }
+const nivs=[...(porGrupo.vertebras||[]).filter(p=>p.userData.m.t!=='sacro'),...(porGrupo.discos||[])].map(p=>{ const b=new THREE.Box3().setFromObject(p),m=p.userData.m; return {z:Math.round((b.min.y+b.max.y)/2/MM),n:m.n,disco:m.t==='disco'}; }).sort((a,b)=>b.z-a.z);
+nivs.forEach((n,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=n.disco?`Disco ${n.n}`:`Vértebra ${n.n}`; aNivel.appendChild(o); });
+aNivel.value=Math.max(0,nivs.findIndex(n=>n.n==='C5-C6'));
+const DIRS=[['A','Adelante'],['P','Atrás'],['I','Lado izquierdo'],['D','Lado derecho'],['AP','Adelante y atrás']];
+DIRS.forEach(([k,n])=>{ const b=document.createElement('button'); b.textContent=n; b.dataset.d=k; b.onclick=()=>{ aDir=k; aplicarAfeccion(); }; $('aDirs').appendChild(b); });
+const cent=r=>[r.pts.reduce((s,p)=>s+p[0],0)/r.pts.length,r.pts.reduce((s,p)=>s+p[1],0)/r.pts.length];
+function lesionDeMasa(){ const out=new Set(); if(defo.z<ZTIP+8||defo.size<.12) return out;
+  if(defo.intra){ ['centro','ah_I','ah_D'].forEach(x=>out.add(x)); if(defo.size>.5) ['stt_I','stt_D'].forEach(x=>out.add(x)); return out; }
+  const kk=defo.size*defo.frac;
+  for(const d of defo.dirs){ const [mx,my]=VEC[d], Rm=mx?88:68, thr=mx?1-(.2+.9*kk):1-(.25+1.25*kk);
+    for(const r of REG){ if(r.k==='centro'||regEscala(r,defo.z)<.02) continue; const c=cent(r); if((c[0]*mx+c[1]*my)/Rm>=thr) out.add(r.id); } }
+  if(defo.size>.8) out.add('centro'); return out; }
+function aplicarAfeccion(irA){
+  const T=TIPOS[aTipo.value]; defo.tipo=aTipo.value; const n=nivs[+aNivel.value];
+  defo.z=n.z; defo.raw=aTam.value/100; defo.size=defo.raw*(T.degen?.6:1); defo.len=+aLong.value; defo.intra=!!T.intra; defo.dirs=T.intra?[]:(aDir==='AP'?['A','P']:[aDir]);
+  defo.k=.75*defo.size; defo.frac=defo.dirs.length>1?.7:1; defo.thMM=2+4.5*defo.size; defo.wid=T.wid||14; defo.on=true;
+  zSel=Math.min(ZTOP-1,Math.max(ZTIP+3,defo.z)); slider.value=sliderDeZ(zSel);
+  lesion=lesionDeMasa(); sindrome=null;
+  recalcGeom(); colocarMasas(); aplicarCapas();
+  $('aGrado').textContent=gradoDe(); $('aLongTxt').textContent=defo.len+' mm';
+  $('aLong').parentElement.style.display=T.degen?'none':'';
+  document.querySelectorAll('#aDirs button').forEach(b=>{ b.classList.toggle('on',b.dataset.d===aDir&&!T.intra); b.style.display=T.intra?'none':''; });
+  if(irA) irAMasa();
+  $('aMsg').textContent=(T.degen?`Disco ${n.n}: ${Math.round((1-defo.raw*.6)*100)}% de su altura normal (naranja en el 3D). Míralo de frente, con el hueso transparente. `:'')+' Toca un disco o una vértebra en el 3D para poner la afección ahí.';
+  actualizar(); }
+const gradoDe=()=>defo.raw<.34?'leve':defo.raw<.67?'moderado':'severo';
+function irAMasa(){ const [cx,cy]=lerpArr(defo.z), c=toScene(cx,cy,defo.z); const dg=defo.tipo==='degen'; if(dg) camera.position.set(c.x,c.y+.3,c.z+15); else camera.position.set(c.x+20,c.y+.5,c.z+1); controls.target.copy(c); controls.update(); $('transH').value=dg?55:85; $('transH').oninput({target:$('transH')}); }
+aTipo.onchange=()=>{ const T=TIPOS[aTipo.value]; aTam.value=T.size*100; aLong.value=T.len; aDir=T.dir||'A'; aplicarAfeccion(true); };
+aNivel.onchange=()=>aplicarAfeccion(true); aTam.oninput=()=>aplicarAfeccion(); aLong.oninput=()=>aplicarAfeccion();
+{ const T=TIPOS.disco; aTipo.value='disco'; aTam.value=T.size*100; aLong.value=T.len; }
+function textoAfeccion(){
+  const T=TIPOS[defo.tipo]; const n=nivs[+aNivel.value], debajo=defo.z<ZTIP+8, seg=segDe(Math.max(defo.z,ZTIP+1));
+  let h=`<div class="t">${T.n} · ${n.disco?'disco ':'vértebra '}${n.n}</div><div>${T.desc}</div><div class="peq">Suele evolucionar: ${T.ritmo}.</div>`;
+  h+=`<div class="t" style="margin-top:8px">Qué pasa en este nivel</div>`;
+  if(debajo){ h+=`<div>Está por debajo del cono medular (que termina cerca de L1-L2): aquí no hay médula, hay raíces (cauda equina), y la masa las comprime.</div><ul>${SIND.cauda.cuadro.map(x=>`<li>${x}</li>`).join('')}</ul>`; }
+  else{ h+=`<div>Grado de compresión de la médula: <b>${gradoDe()}</b> (esquema), segmento ${seg.n}.</div>`;
+    if(/^(disco|espond|degen)$/.test(defo.tipo)){ const m=n.n.match(/^C(\d)-C(\d)$/), m2=n.n==='C7-T1'; const r=m?'C'+m[2]:m2?'C8':null; if(r) h+=`<div class="peq">† Regla general: la raíz ${r} sale por este nivel y puede dar dolor, hormigueo o debilidad en su territorio.</div>`; }
+    if(lesion.size===0) h+=`<div class="caja" style="margin:6px 0">Con este tamaño la masa casi no toca la médula: † sobre todo puede irritar la raíz. Súbele el tamaño para ver la compresión.</div>`;
+    else h+=textoDeficit(); }
+  let hacer=T.hacer;
+  if(debajo) hacer=defo.tipo==='disco'?CAUDA_HACER:[...CAUDA_HACER,...T.hacer];
+  else if(defo.tipo==='disco'&&!/^C/.test(n.n)) hacer=['† Estos datos son de la hernia cervical. En el tórax la hernia es rara; vale la regla general de compresión medular: RM de inmediato y cirugía si el déficit progresa.',...T.hacer];
+  h+=`<div class="t" style="margin-top:8px">Qué se hace (según la fuente)</div><ul>${hacer.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+  const fu=[...T.fu,...(debajo?['cauda']:[])]; h+=`<div class="peq">Fuentes: ${[...new Set(fu)].map(k=>`<a href="${FU[k][1]}" target="_blank">${FU[k][0]}</a>`).join(' · ')}. Lo marcado † no está verificado. La decisión de cada paciente es del equipo tratante.</div>`;
+  return h; }
+function setModoV(m){ modoV=m; $('tLesion').classList.toggle('on',m==='lesion'); $('tAfec').classList.toggle('on',m==='afeccion'); $('secAfec').style.display=m==='afeccion'?'block':'none'; $('vSind').style.display=m==='afeccion'?'none':'flex';
+  $('vLeyenda').textContent=m==='afeccion'?LEYENDA_A:LEYENDA;
+  if(m==='lesion'){ defo.on=false; lesion=new Set(); sindrome=null; recalcGeom(); colocarMasas(); aplicarCapas(); actualizar(); } else aplicarAfeccion(true); }
+$('tLesion').onclick=()=>setModoV('lesion'); $('tAfec').onclick=()=>setModoV('afeccion'); $('aQuitar').onclick=()=>setModoV('lesion');
+$('bAfec').onclick=()=>{ abrirVentana(true); if(modoV!=='afeccion') setModoV('afeccion'); };
+$('aCopiar').onclick=async()=>{ const T=TIPOS[defo.tipo],n=nivs[+aNivel.value]; const txt=`CASO DE ENSEÑANZA (demo esquemática, no es un paciente)\n${T.n} · ${n.disco?'disco ':'vértebra '}${n.n} · tamaño ${gradoDe()} · extensión ${defo.len} mm\n\n`+$('vDeficit').innerText+'\n\nFuente principal: Manual Merck profesional. Lo marcado † no está verificado.';
+  try{ await navigator.clipboard.writeText(txt); $('aMsg').textContent='Caso copiado.'; }catch(e){ $('aMsg').innerHTML='No pude copiar solo. Selecciona y copia este texto:<textarea style="width:100%;height:120px;margin-top:6px"></textarea>'; $('aMsg').querySelector('textarea').value=txt; } };
+
+/* ================= tocar y medir ================= */
+const ficha=$('ficha'),etiqueta=$('etiqueta'); let modo='explorar',sel=null,pts=[],marcas=[],linea=null;
+function setModo(x){ modo=x; $('bExplorar').classList.toggle('on',x==='explorar'); $('bMedir').classList.toggle('on',x==='medir'); if(x==='medir') ficha.innerHTML='<b>Medir:</b> toca dos puntos.<small>Distancia en línea recta sobre el modelo.</small>'; }
+$('bExplorar').onclick=()=>setModo('explorar'); $('bMedir').onclick=()=>setModo('medir'); $('bBorrar').onclick=borrar;
+function seleccionar(mesh){ if(sel&&sel.material.emissive) sel.material.emissive.set(0); sel=mesh; if(!mesh||!mesh.material.emissive) return; mesh.material.emissive.set(0x225e58); const m=mesh.userData.m; ficha.innerHTML=`<b>${m.nomLargo||m.nom}</b><small>Pieza ${m.fj} del atlas BodyParts3D.</small>`; }
+function borrar(){ pts=[]; marcas.forEach(x=>scene.remove(x)); marcas=[]; if(linea){scene.remove(linea);linea=null;} etiqueta.style.display='none'; }
+function agregar(p){ if(pts.length>=2) borrar(); pts.push(p.clone()); const s=new THREE.Mesh(new THREE.SphereGeometry(.15,16,12),new THREE.MeshBasicMaterial({color:0xff7a59,depthTest:false})); s.renderOrder=10; s.position.copy(p); scene.add(s); marcas.push(s);
+  if(pts.length===2){ linea=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xff7a59,depthTest:false})); linea.renderOrder=10; scene.add(linea); ficha.innerHTML=`<span id="medida">${pts[0].distanceTo(pts[1]).toFixed(1).replace('.',',')} cm</span><small>Línea recta sobre el modelo. Sirve para practicar, no son medidas de un paciente.</small>`; } else ficha.innerHTML='<b>Punto 1 puesto.</b><small>Toca el segundo punto.</small>'; }
+function etiquetar(){ if(pts.length<2){ etiqueta.style.display='none'; return; } const v=pts[0].clone().add(pts[1]).multiplyScalar(.5).project(camera); etiqueta.style.display='block'; etiqueta.style.left=((v.x+1)/2*innerWidth)+'px'; etiqueta.style.top=((1-v.y)/2*innerHeight)+'px'; etiqueta.textContent=pts[0].distanceTo(pts[1]).toFixed(1).replace('.',',')+' cm'; }
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2(); let ini=null;
+canvas.addEventListener('pointerdown',e=>ini={x:e.clientX,y:e.clientY});
+canvas.addEventListener('pointerup',e=>{ if(!ini||Math.hypot(e.clientX-ini.x,e.clientY-ini.y)>6) return;
+  ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1); ray.setFromCamera(ptr,camera);
+  const objs=[...piezas.filter(p=>p.visible), ...(medula.visible?[medula]:[])]; let hits=ray.intersectObjects(objs);
+  if(corteActivo) hits=hits.filter(h=>!h.object.userData.cord||h.point.y<=planoMed.constant+1e-3);
+  const hit=hits[0];
+  if(modo==='explorar'){ if(!hit){ seleccionar(null); return; }
+    const hm=hit.object.userData.m; if(defo.on&&hm&&(hm.t==='disco'||hm.t==='vertebra')){ const i=nivs.findIndex(n=>n.n===hm.n&&n.disco===(hm.t==='disco')); if(i>=0){ aNivel.value=i; aplicarAfeccion(false); ficha.innerHTML=`<b>Afección puesta en ${hm.t==='disco'?'disco ':'vértebra '}${hm.n}</b><small>Toca otro disco u otra vértebra para moverla.</small>`; return; } }
+    if(hit.object.userData.cord){ seleccionar(null); const z=hit.point.y/MM; zSel=Math.min(ZTOP-1,Math.max(ZTIP+2,z)); slider.value=sliderDeZ(zSel); const s=segDe(zSel),v=vertebraDe(zSel);
+      ficha.innerHTML=`<b>Médula · segmento ${s.n}</b><small>Queda cerca de la vértebra ${v||'—'} (la médula es más corta que la columna). Posición según una tabla aproximada †.</small><small>Abre “Corte y síndromes” para ver su interior.</small>`; if(ventanaAbierta) actualizar(); else actualizar3D(); }
+    else seleccionar(hit.object); }
+  else if(hit) agregar(hit.point); });
+function ajustar(){ renderer.setSize(innerWidth,innerHeight,false); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize',ajustar); ajustar();
+(function bucle(){ controls.update(); etiquetar(); renderer.render(scene,camera); requestAnimationFrame(bucle); })();
+window.__med={scene,camera,controls,piezas,medula,abrirVentana,get lesion(){return lesion}};
+}catch(e){ const c=document.getElementById('carga'); if(c) c.textContent='No se pudo cargar: '+e.message; console.error(e); }
+})();
+</script>
+
+</body>
+</html>
