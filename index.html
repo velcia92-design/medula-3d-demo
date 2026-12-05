@@ -130,17 +130,20 @@ const l2=new THREE.DirectionalLight(0x99bbff,.5); l2.position.set(-80,20,-100); 
 
 /* mm del atlas → cm de la escena. X: izquierda del paciente (+). Y: arriba. Z: delante (+) */
 const MM=0.1, toScene=(x,y,z)=>new THREE.Vector3(x*MM, z*MM, -y*MM);
-const GRUPOS={vertebras:{n:'Vértebras y sacro',c:0xe6dcc6,on:true,o:.45}, discos:{n:'Discos',c:0x5fa6c2,on:true,o:.6}, tronco:{n:'Tronco cerebral y cerebelo',c:0xd9b08c,on:true}};
+const GRUPOS={vertebras:{n:'Vértebras y sacro',c:0xe6dcc6,on:true,o:.45}, discos:{n:'Discos',c:0x5fa6c2,on:true,o:.6}, tronco:{n:'Tronco cerebral y cerebelo',c:0xd9b08c,on:true},
+  corteza:{n:'Corteza',c:0xe3b3a8,on:true}, blanca:{n:'Sustancia blanca',c:0xefece4,on:false,o:.5}, profundas:{n:'Estructuras profundas',c:null,on:true}, ventriculos:{n:'Ventrículos',c:0x4aa3e8,on:true}, arterias:{n:'Arterias',c:0xd9363e,on:true}, nervios:{n:'Nervios ópticos y troclear',c:0xf2d94e,on:true}, meninges:{n:'Tienda del cerebelo',c:0x9aa7b5,on:false,o:.45}, craneo:{n:'Cráneo',c:0xe6dcc6,on:false,o:.3}};
 const piezas=[], porGrupo={}; const grupo=new THREE.Group(); scene.add(grupo);
-async function cargarPaquete(ruta,ajustar){
-  const [meta,b64]=await Promise.all([fetch(ruta+'.json').then(r=>r.json()),fetch(ruta+'-b64.txt').then(r=>r.text())]);
-  if(ajustar) meta.forEach(ajustar);
+const PAL=[0x7fb069,0xe6aa68,0xca3c25,0x9d79bc,0x3aafa9,0xf0c808,0x5c80bc,0xd1495b,0xedae49,0x66a182,0xb08ea2,0x00798c];
+const hue=s=>{ let h=0; for(const ch of s.replace(/ (izq|der)\.$/,'')) h=(h*31+ch.charCodeAt(0))>>>0; return PAL[h%PAL.length]; };
+async function cargarPaquete(ruta,ajustar,filtrar){
+  let [meta,b64]=await Promise.all([fetch(ruta+'.json').then(r=>r.json()),fetch(ruta+'-b64.txt').then(r=>r.text())]);
+  if(filtrar) meta=meta.filter(filtrar); if(ajustar) meta.forEach(ajustar);
   const bin=atob(b64),u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); const buf=u.buffer;
   for(const m of meta){
     const q=new Uint16Array(buf,m.vo,m.nv*3), pos=new Float32Array(m.nv*3);
     for(let i=0;i<m.nv;i++){ const v=toScene(m.lo[0]+q[i*3]*m.sc[0], m.lo[1]+q[i*3+1]*m.sc[1], m.lo[2]+q[i*3+2]*m.sc[2]); pos[i*3]=v.x;pos[i*3+1]=v.y;pos[i*3+2]=v.z; }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf,m.io,m.nf*3).slice(),1)); g.computeVertexNormals();
-    const G=GRUPOS[m.g]; const mat=new THREE.MeshStandardMaterial({color:G.c,roughness:.75,side:THREE.DoubleSide});
+    const G=GRUPOS[m.g]; const mat=new THREE.MeshStandardMaterial({color:G.c??hue(m.n),roughness:.75,side:THREE.DoubleSide});
     if(G.o){ mat.transparent=true; mat.opacity=G.o; mat.depthWrite=false; }
     const mesh=new THREE.Mesh(g,mat); mesh.userData.m=m; mesh.visible=G.on; grupo.add(mesh); piezas.push(mesh); (porGrupo[m.g]??=[]).push(mesh);
   }
@@ -245,12 +248,12 @@ function recalcGeom(){
 const grpMasa=new THREE.Group(); scene.add(grpMasa);
 const geo0=new Map(); function g0(p){ let g=geo0.get(p); if(!g){ p.geometry.computeBoundingBox(); const b=p.geometry.boundingBox; g={c:b.getCenter(new THREE.Vector3()),bot:b.min.y,top:b.max.y}; geo0.set(p,g);} return g; }
 function aplicarDisco(){
-  for(const p of piezas){ if(p.userData.m.g==='tronco') continue; p.position.set(0,0,0); p.scale.set(1,1,1); if(p.userData.m.t==='disco'){ p.material.emissive.set(0x000000); p.material.color.set(GRUPOS.discos.c); } }
+  for(const p of piezas){ if(!/^(vertebras|discos)$/.test(p.userData.m.g)) continue; p.position.set(0,0,0); p.scale.set(1,1,1); if(p.userData.m.t==='disco'){ p.material.emissive.set(0x000000); p.material.color.set(GRUPOS.discos.c); } }
   discoRes=null; $('transH').oninput({target:$('transH')});
   if(!(defo.on&&defo.tipo==='degen')) return;
   let best=null,bd=1e9; for(const d of (porGrupo.discos||[])){ const dz=Math.abs(g0(d).c.y/MM-defo.z); if(dz<bd){bd=dz;best=d;} }
   if(!best) return; const g=g0(best), h=defo.raw*.6, dy=(g.top-g.bot)*h;
-  for(const p of piezas){ if(p===best||p.userData.m.g==='tronco') continue; if(g0(p).c.y>g.c.y) p.position.y-=dy; }
+  for(const p of piezas){ if(p===best||!/^(vertebras|discos)$/.test(p.userData.m.g)) continue; if(g0(p).c.y>g.c.y) p.position.y-=dy; }
   const sy=1-h, sxz=1+.15*h; best.material.emissive.set(0x552200); best.material.color.set(0xff8a00); discoRes=best; best.material.opacity=1; best.material.transparent=false; best.material.depthWrite=true; best.material.needsUpdate=true; best.scale.set(sxz,sy,sxz); best.position.set(g.c.x*(1-sxz),g.bot*(1-sy),g.c.z*(1-sxz)); }
 function colocarMasas(){
   aplicarDisco();
@@ -276,9 +279,9 @@ $('transH').oninput({target:$('transH')});
 
 /* vistas */
 const cajaTodo=new THREE.Box3(); [...piezas,medula].forEach(p=>cajaTodo.expandByObject(p));
-let enfoque='todo', ultima='lado';
-function zona(){ if(enfoque==='cervical') return {c:toScene(...[...lerpArr(1400),1400]).setX(0),h:14}; if(enfoque==='conus') return {c:toScene(...[...lerpArr(1000),1000]).setX(0),h:16};
-  const c=new THREE.Vector3(); cajaTodo.getCenter(c); return {c,h:48}; }
+let enfoque='todo', ultima='lado', cerebroOK=false;
+function zona(){ if(enfoque==='cabeza'&&cerebroOK){ const b=new THREE.Box3(); (porGrupo.corteza||[]).forEach(p=>b.expandByObject(p)); return {c:b.getCenter(new THREE.Vector3()),h:Math.max(...b.getSize(new THREE.Vector3()).toArray())*.55}; } if(enfoque==='cervical') return {c:toScene(...[...lerpArr(1400),1400]).setX(0),h:14}; if(enfoque==='conus') return {c:toScene(...[...lerpArr(1000),1000]).setX(0),h:16};
+  const c=new THREE.Vector3(); cajaTodo.getCenter(c); return {c,h:cerebroOK?Math.max(48,cajaTodo.getSize(new THREE.Vector3()).y*.78):48}; }
 function vista(v){ ultima=v||ultima; if(ultima==='arriba'){ mirarCorte(); return; }
   const {c,h}=zona(), d=h*2.7, dir={lado:[1,0,0],frente:[0,0,1],atras:[0,0,-1]}[ultima]; const cc=c.clone(); cc.y-=h*.1;
   camera.position.set(cc.x+dir[0]*d,cc.y+dir[1]*d,cc.z+dir[2]*d); controls.target.copy(cc); controls.update(); }
@@ -575,6 +578,21 @@ function ajustar(){ renderer.setSize(innerWidth,innerHeight,false); camera.aspec
 addEventListener('resize',ajustar); ajustar();
 (function bucle(){ controls.update(); etiquetar(); renderer.render(scene,camera); requestAnimationFrame(bucle); })();
 
+/* ================= cerebro (se descarga solo si lo pides) ================= */
+const bCer=document.createElement('button'); bCer.id='bCerebro'; bCer.textContent='Cargar cerebro (unos 6 MB)'; $('capas').appendChild(bCer);
+function checkGrupo(k,txt){ const G=GRUPOS[k],lab=document.createElement('label'),cb=document.createElement('input'); cb.type='checkbox'; cb.checked=G.on; cb.id='cg_'+k; const sw=document.createElement('span'); sw.className='sw'; sw.style.background=G.c?'#'+G.c.toString(16).padStart(6,'0'):'linear-gradient(90deg,#7fb069,#e6aa68,#9d79bc)'; lab.append(cb,sw,document.createTextNode(txt||G.n)); $('capas').appendChild(lab);
+  cb.onchange=async()=>{ if(k==='craneo'&&cb.checked&&!porGrupo.craneo){ lab.lastChild.textContent=' Cráneo (cargando…)'; try{ await cargarPaquete('cerebro/craneo',m=>{ m.nom=m.n; }); }catch(e){ lab.lastChild.textContent=' Cráneo (no cargó)'; cb.checked=false; return; } lab.lastChild.textContent='Cráneo'; } G.on=cb.checked; (porGrupo[k]||[]).forEach(p=>p.visible=G.on); }; }
+async function cargarCerebro(){
+  bCer.textContent='Cargando cerebro…'; bCer.disabled=true;
+  try{ await cargarPaquete('cerebro/cerebro',m=>{ m.nom=m.n; },m=>m.g!=='tronco'); }catch(e){ bCer.textContent='No se pudo cargar. Toca para reintentar'; bCer.disabled=false; return; }
+  cerebroOK=true; bCer.remove();
+  for(const k of ['corteza','blanca','profundas','ventriculos','arterias','nervios','meninges']) checkGrupo(k);
+  checkGrupo('craneo','Cráneo (carga aparte)');
+  const lab=document.createElement('label'); lab.innerHTML='Corteza transparente <input id="transC" type="range" min="0" max="95" value="0">'; $('capas').appendChild(lab);
+  $('transC').oninput=e=>{ const o=1-e.target.value/100; (porGrupo.corteza||[]).forEach(p=>{ p.material.transparent=o<1; p.material.opacity=o; p.material.depthWrite=o>=1; p.material.needsUpdate=true; }); };
+  const op=document.createElement('option'); op.value='cabeza'; op.textContent='cabeza y cerebro'; $('enfoque').appendChild(op); cajaTodo.makeEmpty(); [...piezas,medula].forEach(p=>cajaTodo.expandByObject(p)); $('enfoque').options[0].textContent='todo junto'; $('enfoque').value='todo'; enfoque='todo'; vista('lado'); }
+bCer.onclick=cargarCerebro;
+
 /* ================= guía animada ================= */
 const gEl=document.createElement('div'); gEl.id='guia';
 gEl.innerHTML='<div class="gcab"><b id="gTit"></b><span id="gNum"></span></div><div id="gTxt"></div><div class="gbar"><i id="gProg"></i></div><div class="gbtn"><button id="gAnt">‹ Atrás</button><button id="gPausa">Pausa</button><button id="gSig">Sigue ›</button><button id="gSal">Salir</button></div>';
@@ -597,6 +615,7 @@ const PASOS=[
  {t:'Medir distancias',x:'Con “Medir distancia” tocas dos puntos y la app te da los centímetros. Aquí, de C3 a C7.',h:'#bMedir',d:8000,run:async ok=>{ const a=ctr(pieza('C3')),b=ctr(pieza('C7')),m=a.clone().add(b).multiplyScalar(.5); await volar(V3(m.x+14,m.y,m.z+1),m); if(!ok()) return; setModo('medir'); agregar(a); await sleep(1200); if(ok()) agregar(b); }},
  {t:'Ver la médula dentro del hueso',x:'El control “Hueso transparente” te deja ver la médula dentro del canal.',h:'#transH',d:7500,run:async ok=>{ const c=zEsc(1400); await volar(V3(c.x+16,c.y,c.z+1),c,900); await animarValor($('transH'),55,92,3500,ok,()=>$('transH').oninput({target:$('transH')})); }},
  {t:'Mostrar y ocultar capas',x:'Quita o pon vértebras, discos, médula y raíces con las casillas. Así aíslas lo que quieres explicar.',h:'#capas',d:9000,run:async ok=>{ const c=zEsc(1250); await volar(V3(c.x+30,c.y,c.z+2),c,900); for(const [k,ms] of [['discos',1400],['vertebras',1800]]){ if(!ok()) return; est[k]=false; $('c_'+k).checked=false; aplicarCapas(); await sleep(ms); est[k]=true; $('c_'+k).checked=true; aplicarCapas(); await sleep(500); } }},
+ {t:'Cargar el cerebro',x:'“Cargar cerebro” trae el cerebro, las arterias y los nervios justo encima de la médula. Es una descarga de unos 6 MB, por eso es opcional.',h:'#bCerebro',d:8500,run:async ok=>{ const c=zEsc(1470); await volar(V3(c.x+34,c.y+2,c.z+2),c,1400); }},
  {t:'Ver el interior de la médula',x:'“Vías internas” muestra por dentro la sustancia gris y las vías (dibujo esquemático).',h:'#c_interior',d:8000,run:async ok=>{ const c=zEsc(1400); await volar(V3(c.x,c.y,c.z+10),c,900); if(!ok()) return; est.interior=true; $('c_interior').checked=true; aplicarCapas(); const th=$('transH'); th.value=85; th.oninput({target:th}); }},
  {t:'Corte de la médula',x:'“Corte y síndromes” abre un corte. Mueve el deslizador de nivel y ves cómo cambia la forma de la médula.',h:'#bVentana',d:9000,run:async ok=>{ abrirVentana(true); await sleep(500); await animarValor(slider,1000-sliderDeZ(1420)*0+sliderDeZ(1420),sliderDeZ(1120),5500,ok,()=>slider.oninput()); }},
  {t:'Marcar una zona lesionada',x:'Toca una zona del corte, o elige un síndrome: la app dice qué se pierde y de qué lado.',h:'#vSind',d:9500,run:async ok=>{ abrirVentana(true); slider.value=sliderDeZ(1330); slider.oninput(); for(const k of ['hemi','central','anterior']){ if(!ok()) return; document.querySelector('[data-k='+k+']').click(); await sleep(2200); } }},
